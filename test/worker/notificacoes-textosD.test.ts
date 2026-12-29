@@ -148,7 +148,7 @@ describe('mensal', () => {
 });
 
 const saudeOk = { h_lancamentos: 5, h_investimentos: 5, h_faturas: 5, h_worker_ok: 3, worker_falhas_24h: 0, ultimo_lancamento: 'x' };
-const backupOk = { h_desde_ok: 5, h_desde_n8n: 5, n8n_workflows: 1, h_desde_offsite: 1, tamanho: 1, tabelas: 1, falhas_24h: 0, ultimo_erro: null };
+const backupOk = { h_desde_ok: 5, h_desde_offsite: 1, tamanho: 1, tabelas: 1, falhas_24h: 0, ultimo_erro: null };
 
 describe('técnico', () => {
   it('tudo bem: null', () => {
@@ -371,7 +371,7 @@ describe('títulos (19/10)', () => {
   });
   it('técnico: o primeiro problema no título, sem a instrução', () => {
     const ok = { h_lancamentos: 5, h_investimentos: 5, h_faturas: 5, h_worker_ok: 5, worker_falhas_24h: 0, ultimo_lancamento: 'x' };
-    const bk = { h_desde_ok: 5, h_desde_n8n: 5, n8n_workflows: 19, h_desde_offsite: 5, tamanho: 1048576, tabelas: 30, falhas_24h: 0, ultimo_erro: null };
+    const bk = { h_desde_ok: 5, h_desde_offsite: 5, tamanho: 1048576, tabelas: 30, falhas_24h: 0, ultimo_erro: null };
     const t = montarTecnico({ saude: { ...ok, conexoes: [{ banco: 'Inter', responsavel: 'Matheus', horas: 80 }] }, backup: bk, consentimentos: [{ banco: 'Neon', responsavel: 'Ariane', dias: 5 }] });
     expect(primeira(t)).toBe('🔴 *Aviso técnico* · Inter (Matheus): sem atualizar há 3 dias, e mais 1');
     expect(primeira(montarTecnico({ saude: ok, backup: bk, consentimentos: [{ banco: 'Neon', responsavel: 'Ariane', dias: 5 }] })))

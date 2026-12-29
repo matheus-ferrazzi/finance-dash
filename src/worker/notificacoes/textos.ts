@@ -141,7 +141,7 @@ export function montarSaude(s: SaudeDados): string | null {
 
 // ---------- Bot 11 — Guarda do backup (calado quando está tudo bem) ----------
 export interface BackupDados {
-  h_desde_ok: number | null; h_desde_n8n: number | null; n8n_workflows: number | null; h_desde_offsite: number | null;
+  h_desde_ok: number | null; h_desde_offsite: number | null;
   tamanho: number | null; tabelas: number | null; falhas_24h: number | null; ultimo_erro: string | null;
   /** auditoria 11/11: resultado e idade do último teste de restore (cron de domingo); ausentes = fonte antiga, sem linha */
   restore_ok?: boolean | null; h_desde_restore?: number | null;
@@ -152,9 +152,6 @@ export function linhasBackup(s: BackupDados): string[] {
   // o backup roda 1x/dia às 04h UTC: 30h de folga cobre um atraso sem alarme falso
   const hOk = s.h_desde_ok ?? 9999;
   if (hOk > 30) probs.push(`• Postgres (os dados): ultimo OK ${hOk === 9999 ? 'nunca' : 'ha ' + hOk + 'h'}`);
-  // o n8n guarda a lógica: os bots e a ingestão antiga
-  const hN8n = s.h_desde_n8n ?? 9999;
-  if (hN8n > 30) probs.push(`• n8n (os bots): ultimo OK ${hN8n === 9999 ? 'nunca' : 'ha ' + hN8n + 'h'}`);
   // 20/11: a cópia fora da máquina é o R2, enviada junto do backup diário (era o PC, com 72h de folga para o fim
   // de semana); mesma folga de 30h do backup local
   const hOff = s.h_desde_offsite ?? 9999;
@@ -178,6 +175,6 @@ export function montarBackup(s: BackupDados): string | null {
   // paridade com o n8n: o "\b" abaixo é o mesmo do original (vira o caractere de controle backspace, não uma
   // barra) — corrigir no redesenho do D, não aqui
   return `🗄️ *Backup com problema*\n\n${probs.join('\n')}\n\n` +
-    `Ultimo bom: ${mb} / ${s.tabelas || '?'} tabelas, ${s.n8n_workflows || '?'} workflows.\n` +
+    `Ultimo bom: ${mb} / ${s.tabelas || '?'} tabelas.\n` +
     `_Conferir:_ \`tail /root/n8n-docker/backups/backup.log\` na VPS.`;
 }

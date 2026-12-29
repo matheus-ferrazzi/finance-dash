@@ -76,13 +76,19 @@ describe('saúde', () => {
 });
 
 describe('backup', () => {
-  const ok = { h_desde_ok: 5, h_desde_n8n: 5, n8n_workflows: 20, h_desde_offsite: 10, tamanho: 2097152, tabelas: 30, falhas_24h: 0, ultimo_erro: null };
+  const ok = { h_desde_ok: 5, h_desde_offsite: 10, tamanho: 2097152, tabelas: 30, falhas_24h: 0, ultimo_erro: null };
   it('tudo bem: nada; problemas listados; "nunca" quando nulo', () => {
     expect(montarBackup(ok)).toBeNull();
     const t = montarBackup({ ...ok, h_desde_ok: null, falhas_24h: 1, ultimo_erro: 'disco *cheio*' })!;
     expect(t).toContain('• Postgres (os dados): ultimo OK nunca');
     expect(t).toContain('• 1 falha(s) em 24h — ultima: disco cheio');
-    expect(t).toContain('Ultimo bom: 2.00 MB / 30 tabelas, 20 workflows.');
+    expect(t).toContain('Ultimo bom: 2.00 MB / 30 tabelas.');
+  });
+  // 29/12: o n8n saiu do ar e do backup; uma leitura antiga com os campos dele não pode virar aviso
+  it('não cobra cópia do n8n nem cita workflows', () => {
+    const antigo = { ...ok, h_desde_n8n: null, n8n_workflows: null } as any;
+    expect(montarBackup(antigo)).toBeNull();
+    expect(montarBackup({ ...antigo, h_desde_ok: 31 })).not.toMatch(/n8n \(|workflows/);
   });
   // 20/11: a cópia fora da máquina passou do PC (puxada, tarefa desligada) para o R2, enviada todo dia junto do backup
   it('cópia fora da máquina é o R2: aviso depois de 30 h sem envio OK, "nunca" quando não há', () => {

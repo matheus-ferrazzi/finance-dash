@@ -74,7 +74,7 @@ describe.skipIf(!url)('notificações no worker (integração)', () => {
       ('gx9', ${hoje} - 8, 730, 'LOJA ANTIGA', 'Shopping', 'Débito', 'despesa', 'B', 'X', now() - interval '8 days')`);
     // 20/11: a cópia fora da máquina é o envio ao R2 (r2_ok), não mais o PC (puxado_em, de 5 h atrás, é ignorado)
     await pool.query(`INSERT INTO financas_backup (feito_em, ok, n8n_ok, n8n_workflows, puxado_em, tamanho_bytes, tabelas, restore_ok, restore_em, r2_ok)
-      VALUES (now() - interval '2 hours', true, true, 20, now() - interval '5 hours', 1048576, 30, NULL, NULL, false),
+      VALUES (now() - interval '2 hours', true, false, NULL, now() - interval '5 hours', 1048576, 30, NULL, NULL, false),
              (now() - interval '50 hours', true, true, 20, now() - interval '49 hours', 1048576, 30, true, now() - interval '49 hours', true),
              (now() - interval '74 hours', true, true, 20, now() - interval '73 hours', 1048576, 30, false, now() - interval '25 hours', NULL)`);
     const f = criarFontes(pool, 'http://painel', (async (u: string) => ({ ok: u.endsWith('/api/previsao'), status: 200, json: async () => ({ mesLabel: 'm' }) })) as any);
@@ -84,6 +84,11 @@ describe.skipIf(!url)('notificações no worker (integração)', () => {
     expect(await f.saude()).toHaveProperty('h_lancamentos');
     // auditoria 11/11: o técnico lê o teste de restore mais recente (o de 25 h atrás, que falhou), não o do backup mais novo
     expect(await f.backup()).toMatchObject({ restore_ok: false, h_desde_restore: 25, h_desde_offsite: 50 });
+    // 29/12: o n8n saiu do backup — n8n_ok = false (linha de 2 h atrás) não conta como falha e a consulta não o lê mais
+    const bk = (await f.backup()) as any;
+    expect(Number(bk.falhas_24h)).toBe(0);
+    expect(bk).not.toHaveProperty('h_desde_n8n');
+    expect(bk).not.toHaveProperty('n8n_workflows');
     // 20/11: saldo da Serverspace no técnico — dias = saldo ÷ (custo mensal ÷ 30); erro na leitura não derruba o aviso
     const comSaldo = (ler: () => Promise<{ saldo: number; moeda: string }>) => criarFontes(pool, 'http://painel', undefined, undefined, undefined,
       { ler, custoMensal: 60, limiteDias: 15 });

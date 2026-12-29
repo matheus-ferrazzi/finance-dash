@@ -8,14 +8,15 @@ import { estadoMeta, type EstadoMeta } from '../../src/lib/metaMes';
 const e = (gasto: number, previstoFim: number) => estadoMeta({ meta: 4000, gasto, previstoFim, diaHoje: 15, diasNoMes: 30 }) as EstadoMeta;
 
 describe('CardMeta', () => {
-  it('dentro: gasto de meta, ainda pode e por dia; barra verde; sem aviso de ritmo; link dos Gastos', () => {
+  it('dentro: gasto de meta e quanto falta, sem um segundo "por dia" (29/12); barra verde; sem aviso de ritmo; link dos Gastos', () => {
     const h = renderToStaticMarkup(createElement(CardMeta, { estado: e(2000, 3800), href: '/gastos' }));
     expect(h).toContain('Meta de gastos');
-    expect(h).toContain('Ainda pode');
+    expect(h).toContain('para a meta');
+    expect(h).not.toContain('/dia');
     expect(h).toContain('bg-accent');
     expect(h).not.toContain('no ritmo atual');
     expect(h).toContain('href="/gastos"');
-    expect((h.match(/money/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect((h.match(/money/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
   it('ritmo passa: avisa onde fecha; 80%: barra âmbar', () => {
     expect(renderToStaticMarkup(createElement(CardMeta, { estado: e(1500, 4300), href: '/p' }))).toContain('no ritmo atual fecha em');

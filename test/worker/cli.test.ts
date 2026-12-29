@@ -67,8 +67,11 @@ describe('notificações (C2)', () => {
     const { AGENDA_NOTIF } = await import('../../src/worker/cli');
     // 17/10: o Telegram saiu (bots 02–12 desligados no n8n); os 5 do C2 em sombra saíram da agenda
     expect(AGENDA_NOTIF).toEqual([
-      ['0 8 * * *', 'diario'], ['0 9 * * 1', 'semanal'], ['0 9 1 * *', 'mensal'], ['30 12 * * *', 'tecnico'],
-      ['0 9 * * 2,5', 'meta'], ['50 16 * * *', 'alerta-meta'], ['5 8 * * *', 'alerta-meta'],
+      // 29/12: mensagens curtas às 8h, 12h e 17h
+      ['0 8 * * *', 'diario'], ['10 8 * * *', 'aviso'], ['25 8 * * *', 'aviso'],
+      ['0 12 * * 1', 'semanal'], ['0 12 * * 2', 'meta'], ['0 12 * * 3', 'trilha'], ['0 12 * * 5', 'tetos'],
+      ['0 12 1 * *', 'mensal'], ['0 12 2 * *', 'mes-novo'], ['0 17 * * *', 'vence'], ['30 12 * * *', 'tecnico'],
+      ['50 16 * * *', 'alerta-meta'], ['16 8 * * *', 'alerta-meta'],
       ['45 16,22 * * *', 'gasto']]);
     expect(lerArgs(['notif-alerta-meta', '--dry-run'])).toEqual({ tarefa: 'notif-alerta-meta', dryRun: true });
     expect(lerArgs(['notif-diario', '--dry-run'])).toEqual({ tarefa: 'notif-diario', dryRun: true });

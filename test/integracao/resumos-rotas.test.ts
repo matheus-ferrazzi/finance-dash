@@ -52,8 +52,26 @@ describe.skipIf(!url)('rotas /api/resumo/* (integração)', () => {
     for (const k of ['fechaCom', 'ritmoSeguroDia', 'ritmoAtualDia', 'cabeNoMes']) expect(Number.isFinite(j[k])).toBe(true);
     expect(Array.isArray(j.contas)).toBe(true);
     expect(Array.isArray(j.avisos)).toBe(true);
+    // 29/12: um número só, nunca maior que o dinheiro em conta
+    expect(j.limite.valor).toBeLessThanOrEqual(Math.round(j.ritmoSeguroDia * 100) / 100);
+    expect(['conta', 'meta']).toContain(j.limite.limitadoPor);
+    expect(j.hoje).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const ultimo = j.serie[j.serie.length - 1]?.acumulado ?? 0;
     expect(ultimo).toBeGreaterThanOrEqual(0);
+  });
+
+  it('29/12: o "dá pra gastar" do diário e o do Zeca são o mesmo número', async () => {
+    const d = await (await (await import('../../src/app/api/resumo/diario/route')).GET()).json();
+    const z = await (await (await import('../../src/app/api/bot/situacao/route')).GET()).json();
+    expect([z.dapraGastarHoje, z.limitadoPor, z.ritmoAtualDia]).toEqual([d.limite.valor, d.limite.limitadoPor, d.limite.ritmo]);
+  });
+  it('29/12: vence amanhã e mês novo respondem no formato das mensagens', async () => {
+    const v = await (await (await import('../../src/app/api/resumo/vence/route')).GET()).json();
+    expect(Array.isArray(v.contas)).toBe(true);
+    expect(Number.isFinite(v.saldo)).toBe(true);
+    const n = await (await (await import('../../src/app/api/resumo/mes-novo/route')).GET()).json();
+    expect(n).toHaveProperty('meta');
+    expect(Number.isFinite(n.porDia)).toBe(true);
   });
 
   it('mensal: fecha o mês anterior, traz investimentos e mês novo, e tira a foto do previsto do mês', async () => {

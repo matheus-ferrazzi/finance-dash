@@ -109,6 +109,12 @@ export function criarFontes(
     mensal: () => painel('/api/resumo/mensal'),
     meta: () => painel('/api/resumo/meta'),
     'alerta-meta': () => painel('/api/resumo/meta'),
+    // 29/12: as mensagens curtas leem as mesmas rotas; só a de amanhã e a do mês novo têm rota própria
+    aviso: () => painel('/api/resumo/diario'),
+    tetos: () => painel('/api/resumo/meta'),
+    trilha: () => painel('/api/resumo/semanal'),
+    vence: () => painel('/api/resumo/vence'),
+    'mes-novo': () => painel('/api/resumo/mes-novo'),
     tecnico: async () => ({
       saude: await um(SQL_SAUDE, 'saude'),
       backup: await um(SQL_BACKUP, 'st'),

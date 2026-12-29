@@ -22,13 +22,21 @@ export const AGENDA: readonly [string, NomeTarefa][] = [
  */
 export const AGENDA_NOTIF: readonly [string, Bot][] = [
   ['0 8 * * *', 'diario'],
-  ['0 9 * * 1', 'semanal'],
-  ['0 9 1 * *', 'mensal'],
+  // 29/12: mensagens curtas, uma ideia cada (pedido do Matheus), às 8h, 12h e 17h. O aviso roda duas vezes: um por
+  // mensagem, com mais de 10 min entre as rodadas (a trava de reenvio)
+  ['10 8 * * *', 'aviso'],
+  ['25 8 * * *', 'aviso'],
+  ['0 12 * * 1', 'semanal'],
+  ['0 12 * * 2', 'meta'],
+  ['0 12 * * 3', 'trilha'],
+  ['0 12 * * 5', 'tetos'],
+  ['0 12 1 * *', 'mensal'],
+  ['0 12 2 * *', 'mes-novo'],
+  ['0 17 * * *', 'vence'],
   ['30 12 * * *', 'tecnico'],
-  // 15/10: meta de gastos (débito + crédito desde 17/10) — andamento terça e sexta; alertas depois da ingestão da tarde e de manhã (nada às 23h)
-  ['0 9 * * 2,5', 'meta'],
+  // 15/10: alertas da meta depois da ingestão da tarde e de manhã (nada às 23h); 29/12: depois do aviso mais grave
   ['50 16 * * *', 'alerta-meta'],
-  ['5 8 * * *', 'alerta-meta'],
+  ['16 8 * * *', 'alerta-meta'],
   // 19/10: gasto grande (≥ R$ 500, no recorte da meta) no grupo, depois de cada ingestão — o Bot 09 do Telegram saiu em 17/10
   ['45 16,22 * * *', 'gasto'],
 ];

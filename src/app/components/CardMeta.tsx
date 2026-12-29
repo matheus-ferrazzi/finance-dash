@@ -20,7 +20,8 @@ export function CardMeta({ estado: e, href }: { estado: EstadoMeta; href: string
       <div className="mt-1.5 text-xs text-muted">
         {estourou
           ? <span className="text-despesa">Passaram da meta em <span className="money">{brl(e.gasto - e.meta)}</span></span>
-          : <>Ainda pode <b className="money text-text">{brl(e.falta)}</b> (<span className="money">{brl(e.porDia)}</span>/dia)</>}
+          /* 29/12: o "por dia" saiu daqui: o número do dia é um só, no bloco "Dá pra gastar hoje" */
+          : <>Faltam <b className="money text-text">{brl(e.falta)}</b> para a meta</>}
         {!estourou && e.acimaNoRitmo > 0 && (
           <span className="text-warn"> · no ritmo atual fecha em <span className="money">{brl(e.previstoFim)}</span> ⚠️</span>
         )}

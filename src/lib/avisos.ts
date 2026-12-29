@@ -11,7 +11,9 @@ export type Aviso =
   | { tipo: 'fatura_parcial'; banco: string; responsavel: string; total: number; pago: number; falta: number; vencimento: string; venceu: boolean }
   | { tipo: 'limite'; banco: string; responsavel: string; usado: number; limite: number }
   /** fatura fechada a vencer que não cabe no saldo + o que entra até o vencimento (antes de decidir parcelar) */
-  | { tipo: 'fatura_nao_cabe'; banco: string; responsavel: string; fatura: number; vencimento: string; disponivel: number; falta: number };
+  | { tipo: 'fatura_nao_cabe'; banco: string; responsavel: string; fatura: number; vencimento: string; disponivel: number; falta: number }
+  /** 29/12: gastos da semana que o banco mandou sem dizer o que foi (segunda-feira) */
+  | { tipo: 'falta_classificar'; itens: { descricao: string; valor: number; pix: boolean }[]; total: number; qtd: number };
 
 /** A última fatura fechada de um cartão e o limite, para os avisos. */
 export interface CartaoAviso {

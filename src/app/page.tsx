@@ -4,6 +4,7 @@ import { brl, currentDateSP, currentMonthSP } from '@/lib/format';
 import { agruparGastos } from '@/lib/grupos';
 import { separarDivida } from '@/lib/gastosTela';
 import { linkPara, mesValido } from '@/lib/links';
+import { limiteDoDia } from '@/lib/limiteDoDia';
 import { serieDoMes } from '@/lib/linhaDoMes';
 import { cartaoDestaque, contasResumo, textosCartoes, topGrupos } from '@/lib/home';
 import { faixaMesCorrente } from '@/lib/faixa';
@@ -44,6 +45,8 @@ export default async function Home(props: { searchParams: Promise<{ resp?: strin
   const mesProj = computeProjecao(base, 1)[0];
   const ritmo = corrente && mesProj ? computeRitmo(base, mesProj) : null;
   // F1: receitas que ainda entram no dia delas — as recorrentes (dia típico) e as já agendadas (dia marcado)
+  // 29/12: o mesmo "dá pra gastar" da mensagem e do Zeca (o menor entre a conta e a meta; a meta é só do casal)
+  const limite = ritmo ? limiteDoDia(ritmo, metaMes?.estado) : null;
   const receitasDoMes = corrente ? [
     ...base.mesCorrente.receitasAReceber.map((r) => ({ dia: r.diaTipico, valor: r.valor })),
     ...(base.mesCorrente.receitasAgendadas ?? []),
@@ -70,10 +73,10 @@ export default async function Home(props: { searchParams: Promise<{ resp?: strin
       <LinhaDoMes serie={serie} faixa={calib && ritmo ? faixaMesCorrente(serie.fechamento, ritmo.diasRestantes, diasNoMes(mes), calib) : null} titulo={corrente ? 'Fecha o mês em' : 'Fechou em'} href={linkPara('previsao', f, atual)} />
       {metaMes?.estado && <CardMeta estado={metaMes.estado} href={linkPara('gastos', f, atual)} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <BlocoHome titulo="Ritmo do dia" href={linkPara('gastos', { ...f, tipo: 'livre', forma: 'debito' }, atual)}
-          valor={ritmo ? `${brl(ritmo.ritmoSeguroDia)}/dia` : '—'}
-          detalhe={ritmo ? <>gastando <span className="money">{brl(ritmo.ritmoAtualDia)}</span>/dia</> : 'mês fechado'}
-          tom={ritmo ? (ritmo.ritmoAtualDia > ritmo.ritmoSeguroDia ? 'atencao' : 'bom') : 'neutro'} />
+        <BlocoHome titulo="Dá pra gastar hoje" href={linkPara('gastos', { ...f, tipo: 'livre', ...(limite?.limitadoPor === 'meta' ? {} : { forma: 'debito' as const }) }, atual)}
+          valor={limite ? brl(limite.valor) : '—'}
+          detalhe={limite ? <>{limite.limitadoPor === 'meta' ? 'pela meta' : 'pela conta'} · gastando <span className="money">{brl(limite.ritmo)}</span>/dia</> : 'mês fechado'}
+          tom={limite ? (limite.acima ? 'atencao' : 'bom') : 'neutro'} />
         <BlocoHome titulo="Contas do mês" href={linkPara('contas', f, atual)}
           valor={cr ? `${cr.pagas}/${cr.total}` : '—'} valorEhDinheiro={false}
           detalhe={cr ? (cr.falta > 0 ? <>falta <span className="money">{brl(cr.falta)}</span></> : 'tudo pago') : 'nenhuma conta cadastrada'}

@@ -6,7 +6,7 @@ import {
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
-import { estadoMeta, metaDaMedia, previstoFimGastos } from './metaMes';
+import { estadoMeta, metaDaMedia, previstoFimGastos, ritmoLivre, type EstadoMeta } from './metaMes';
 import { CARTAO_SEM_FATURA, CASA_CATS, DIVIDA_ANTIGA, FIXO_META, GASTO_META, PARCELA, SEM_ESPELHO, SO_ESPELHO_REAL, VALOR_GASTO } from './recorteGasto';
 export { CASA_CATS } from './recorteGasto';
 import { categoriaEfetiva, mesmaPessoa, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
@@ -817,7 +817,7 @@ export async function getPrevisaoResumo(resp: Resp): Promise<PrevisaoResumo> {
  * sobra = saldo + entra − contas − casa − faturas; dá pra gastar = sobra ÷ dias contando hoje;
  * ritmo = gasto do dia a dia ÷ dias; nesse passo = sobra − ritmo × dias contando hoje; pela média = sobra − dia a dia pela média.
  */
-export function contaDaPrevisao(p: PrevisaoResumo): ContaDoMes {
+export function contaDaPrevisao(p: PrevisaoResumo, meta?: { estado: EstadoMeta | null; comprometido: number } | null): ContaDoMes {
   const r2 = (v: number) => Math.round(v * 100) / 100;
   return {
     saldoNasContas: r2(p.saldoHoje), aindaEntra: r2(p.aindaEntra),
@@ -827,6 +827,8 @@ export function contaDaPrevisao(p: PrevisaoResumo): ContaDoMes {
     gastoNessePasso: r2(p.ritmoAtualDia * (p.diasRestantes + 1)),
     nessePassoFechaEm: fechaNoRitmo(p.sobraParaODiaADia, p.ritmoAtualDia, p.diasRestantes),
     diaADiaPelaMedia: r2(p.saiPorTipo.diaADiaPelaMedia), pelaMediaFechaEm: r2(p.fechaCom),
+    // 29/12: a meta entra na explicação quando é ela que limita o dia (explicacaoDaConta decide)
+    ...(meta?.estado ? { meta: { meta: meta.estado.meta, gasto: meta.estado.gasto, comprometido: r2(meta.comprometido), porDia: meta.estado.porDia } } : {}),
   };
 }
 
@@ -946,13 +948,15 @@ export async function getMetaMes(hoje: string = currentDateSP()) {
   // 13/11 (plano realista): com plano no mês, a meta é o dia a dia do plano + os travados (consórcio, seguro, imposto,
   // que este recorte também conta), e os "tetos" dos alertas são as metas dos grupos. Sem plano, a regra de antes
   const orcamento = planoMes ? planoMes.grupos.map((x) => ({ item: x.grupo, emoji: x.emoji, teto: x.meta, gasto: x.gasto })) : orcamentoAntigo;
+  // 29/12: parcelas já lançadas e travados que faltam saem do "por dia" — seguir o número tem que fechar na meta
+  const comprometido = Math.round((g.parcelasRestantes + Math.max(0, fixosMedia - g.fixosMes)) * 100) / 100;
   const estado = estadoMeta({
     meta: planoMes ? Math.round((planoMes.diaADia + fixosMedia) * 100) / 100 : metaDaMedia(meses), gasto: g.gasto,
     previstoFim: previstoFimGastos({
       gasto: g.gasto, livre: g.livre, livreHoje: g.livreHoje, parcelasRestantes: g.parcelasRestantes, fixosFaltam: fixosMedia - g.fixosMes,
       diaHoje, diasNoMes: diasNoMes(mes),
     }),
-    diaHoje, diasNoMes: diasNoMes(mes),
+    diaHoje, diasNoMes: diasNoMes(mes), comprometido, ritmoDia: ritmoLivre({ livre: g.livre, livreHoje: g.livreHoje, diaHoje }),
   });
   // série acumulada dia a dia até hoje (16/10: o gráfico da meta); dia sem gasto repete o acumulado
   const serie: { dia: number; acumulado: number }[] = [];
@@ -960,7 +964,7 @@ export async function getMetaMes(hoje: string = currentDateSP()) {
     soma += g.porDia.filter((p) => p.dia === d).reduce((t, p) => t + p.valor, 0);
     serie.push({ dia: d, acumulado: Math.round(soma * 100) / 100 });
   }
-  return { mes, mesLabel: mesLabel(mes), estado, orcamento, serie, diasNoMes: diasNoMes(mes), peloPlano: !!planoMes };
+  return { mes, mesLabel: mesLabel(mes), estado, comprometido, orcamento, serie, diasNoMes: diasNoMes(mes), peloPlano: !!planoMes };
 }
 
 /** O que de fato aconteceu num mês fechado, pelos mesmos componentes da previsão (teste contra o passado). */

@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { getGastosDinheiro } from '@/lib/dinheiro';
 import { paraLancamentos } from '@/lib/dinheiroTela';
-import { computeProjecao, computeRitmo, diasNoMes, getDespesas, getProjecaoBase, resolvePeriodo, Resp } from '@/lib/queries';
+import { computeProjecao, computeRitmo, diasNoMes, getDespesas, getMetaMes, getProjecaoBase, resolvePeriodo, Resp } from '@/lib/queries';
 import { categoriaNoFiltro, grupoAtual, GRUPOS_VALIDOS } from '@/lib/grupos';
 import { linkPara } from '@/lib/links';
 import { brl, currentDateSP, mesLabel } from '@/lib/format';
+import { limiteDoDia } from '@/lib/limiteDoDia';
 import { addMonths } from '@/lib/previsao';
 import { ateODia, cabeNoMes, diaADia, gruposDoPeriodo, mediaPorGrupo, noCredito, separarDivida, type LancGasto } from '@/lib/gastosTela';
 import { CardResposta } from '../components/CardResposta';
@@ -30,10 +31,12 @@ export default async function Gastos(
   const corrente = porMes && per.mesAnchor === hoje.slice(0, 7);
 
   // mês em andamento: o ritmo da home (mesma conta); mês: os 3 meses antes para a média (seta dos grupos)
-  const [doBanco, din, base, ...anteriores] = await Promise.all([
+  const [doBanco, din, base, metaMes, ...anteriores] = await Promise.all([
     getDespesas(resp, per),
     getGastosDinheiro(resp, per.start, per.endExcl),
     corrente ? getProjecaoBase(resp) : Promise.resolve(null),
+    // 29/12: a meta é do casal; se falhar, vale só a conta
+    corrente && resp === 'casal' ? getMetaMes(hoje).catch((e) => { console.error('meta do mês falhou', e); return null; }) : Promise.resolve(null),
     ...(porMes ? [1, 2, 3].map((k) => getDespesas(resp, resolvePeriodo(undefined, addMonths(per.mesAnchor, -k)))) : []),
   ]);
   // E3: gasto em dinheiro vivo entra na lista e nos totais (com 💵), nunca nas contas do banco.
@@ -61,6 +64,7 @@ export default async function Gastos(
   let topo: React.ReactNode;
   if (corrente && base) {
     const ritmo = computeRitmo(base, computeProjecao(base, 1)[0], hoje);
+    const limite = limiteDoDia(ritmo, metaMes?.estado);
     const gasto = base.mesCorrente.variavelJaGasto;
     const cabe = cabeNoMes(gasto, ritmo.sobraParaODiaADia);
     const pct = cabe > 0 ? Math.min(100, Math.round((gasto / cabe) * 100)) : 100;
@@ -68,7 +72,7 @@ export default async function Gastos(
     topo = (
       <CardResposta pergunta={`Dia a dia (débito e PIX) em ${mesLabel(per.mesAnchor)}`} valor={brl(gasto)} tom={tom}
         complemento={<>de <span className="money">{brl(cabe)}</span> que cabem</>}
-        apoio={<>Ritmo <span className="money">{brl(ritmo.ritmoAtualDia)}</span>/dia · cabe <span className="money">{brl(ritmo.ritmoSeguroDia)}</span>/dia até o dia {diasNoMes(per.mesAnchor)}</>}>
+        apoio={<>Hoje dá pra gastar <span className="money">{brl(limite.valor)}</span> ({limite.limitadoPor === 'meta' ? 'pela meta' : 'pela conta'}) · gastando <span className="money">{brl(limite.ritmo)}</span>/dia</>}>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
           <div className={`h-full rounded-full ${tom === 'ruim' ? 'bg-despesa' : tom === 'atencao' ? 'bg-warn' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
         </div>

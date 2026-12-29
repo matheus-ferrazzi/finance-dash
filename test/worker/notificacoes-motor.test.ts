@@ -102,7 +102,7 @@ describe('motor: falhas não perdem aviso (revisão C2)', () => {
 describe('destinos (D)', () => {
   it('técnico vai para o canal do Matheus; sem esse canal fica em sombra', async () => {
     const { reg } = registroFake(); const grupo = canalFake(); const matheus = canalFake();
-    const f = fontes({ tecnico: async () => ({ saude: { h_lancamentos: 5, h_investimentos: 5, h_faturas: 5, h_worker_ok: 30, worker_falhas_24h: 0, ultimo_lancamento: 'x' }, backup: { h_desde_ok: 5, h_desde_n8n: 5, n8n_workflows: 1, h_desde_offsite: 1, tamanho: 1, tabelas: 1, falhas_24h: 0, ultimo_erro: null }, consentimentos: [] }) });
+    const f = fontes({ tecnico: async () => ({ saude: { h_lancamentos: 5, h_investimentos: 5, h_faturas: 5, h_worker_ok: 30, worker_falhas_24h: 0, ultimo_lancamento: 'x' }, backup: { h_desde_ok: 5, h_desde_offsite: 1, tamanho: 1, tabelas: 1, falhas_24h: 0, ultimo_erro: null }, consentimentos: [] }) });
     await rodarNotificacao('tecnico', { fontes: f, registro: reg, canais: { grupo: grupo.canal, matheus: matheus.canal, telegram: null }, modo: 'real' });
     expect(matheus.enviados).toHaveLength(1);
     expect(grupo.enviados).toHaveLength(0);

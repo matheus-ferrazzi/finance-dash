@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getGastosDinheiro } from '@/lib/dinheiro';
 import { paraLancamentos } from '@/lib/dinheiroTela';
 import { computeProjecao, computeRitmo, diasNoMes, getDespesas, getProjecaoBase, resolvePeriodo, Resp } from '@/lib/queries';
-import { categoriaNoFiltro, GRUPOS_VALIDOS } from '@/lib/grupos';
+import { categoriaNoFiltro, grupoAtual, GRUPOS_VALIDOS } from '@/lib/grupos';
 import { linkPara } from '@/lib/links';
 import { brl, currentDateSP, mesLabel } from '@/lib/format';
 import { addMonths } from '@/lib/previsao';
@@ -44,7 +44,7 @@ export default async function Gastos(
   const despesas = todas.filter((d) => categoriaNoFiltro(d.categoria, { grupo: searchParams.grupo, tipo: searchParams.tipo })
     && (!soDebito || d.forma === 'Débito'));
   const filtroAtivo = [
-    searchParams.grupo && GRUPOS_VALIDOS.includes(searchParams.grupo) ? searchParams.grupo : null,
+    searchParams.grupo && GRUPOS_VALIDOS.includes(grupoAtual(searchParams.grupo)) ? grupoAtual(searchParams.grupo) : null,
     searchParams.tipo === 'livre' ? 'Gasto livre (sem casa e dívidas)' : null,
     soDebito ? 'Só débito e PIX' : null,
   ].filter(Boolean).join(' · ') || null;

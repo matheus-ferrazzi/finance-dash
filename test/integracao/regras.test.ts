@@ -31,6 +31,12 @@ describe.skipIf(!url)('regra de categoria por documento da contraparte (integraÃ
     expect(await cat('ALMOCO RACHADO COM X', 'Transfer - PIX', '99988877766')).toBe('Eating out');
   });
 
+  it('29/12: a mesma regra com documento e nome vale quando o banco manda outro documento', async () => {
+    await pool.query(`INSERT INTO financas_regras_categoria (padrao, contraparte_doc, categoria) VALUES ('Sicrana Exemplo Souza', '55566677788', 'Gifts')`);
+    expect(await cat('Pix enviado Sicrana Exemplo Souza', 'Transfer - PIX', '55566677799')).toBe('Gifts');
+    expect(await cat('Pix enviado Sicrana Exemplo Lima', 'Transfer - PIX', '55566677799')).toBe('Transfer - PIX');
+  });
+
   it('chamada antiga, com 2 argumentos (bots do n8n), continua funcionando', async () => {
     expect((await pool.query(`SELECT categoria_efetiva('ALMOCO RACHADO', 'Outros') AS c`)).rows[0].c).toBe('Eating out');
   });

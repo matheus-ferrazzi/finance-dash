@@ -1,7 +1,7 @@
 // 28/10 (Zeca fase 3): a consulta livre do Zeca. O modelo escolhe parâmetros; o SQL (queries.ts) só filtra pelas
 // regras do painel e devolve as linhas; aqui, sem banco, filtra o resto, agrupa e soma.
 import { CATEGORIAS_CONHECIDAS, mesLabel, traduzCategoria } from './format';
-import { GRUPOS_VALIDOS, grupoDaCategoria } from './grupos';
+import { FALTA_CLASSIFICAR, GRUPOS_VALIDOS, grupoAtual, grupoDaCategoria } from './grupos';
 import { nomeSemDocumento } from './categoriaPainel';
 import { lerPessoa, resolverPeriodo } from './periodos';
 import type { Resp } from './queries';
@@ -67,7 +67,7 @@ export function lerPedidoConsulta(sp: URLSearchParams, hoje: string): { ok: true
   if (!periodo) return { ok: false, erro: ERRO_PERIODO };
   const pessoa = lerPessoa(sp.get('pessoa'));
   if (!pessoa) return { ok: false, erro: 'pessoa inválida: use casal, Matheus ou Ariane' };
-  const grupo = sp.get('grupo') || null;
+  const grupo = sp.get('grupo') ? grupoAtual(sp.get('grupo')!) : null;
   if (grupo && !GRUPOS_VALIDOS.includes(grupo)) return { ok: false, erro: `grupo inválido: use ${GRUPOS_VALIDOS.join(', ')}` };
   const forma = (sp.get('forma') || null) as Forma | null;
   if (forma && !FORMAS.includes(forma)) return { ok: false, erro: `forma inválida: use ${FORMAS.join(', ')}` };
@@ -100,7 +100,7 @@ const semPrefixo = (d: string) => d.replace(PREFIXO, '').trim() || d;
 function chaveDa(x: LinhaBruta, a: Agrupar): string {
   switch (a) {
     case 'categoria': return traduzCategoria(x.categoria);
-    case 'grupo': return grupoDaCategoria(x.categoria)?.nome ?? 'Resto';
+    case 'grupo': return grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome;
     case 'loja': return nomeSemDocumento(semPrefixo(x.descricao)) ?? '(sem descrição)';
     case 'dia': return ddmm(x.data);
     case 'semana': return `semana de ${ddmm(segunda(x.data))}`;
@@ -113,7 +113,7 @@ function chaveDa(x: LinhaBruta, a: Agrupar): string {
 export function agregarConsulta(linhas: LinhaBruta[], p: PedidoConsulta): ResultadoConsulta {
   const cat = p.categoria ? semAcento(p.categoria) : null;
   const filtradas = linhas.filter((x) =>
-    (p.grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? 'Resto') === p.grupo)
+    (p.grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome) === p.grupo)
     && (cat === null || semAcento(x.categoria) === cat || semAcento(traduzCategoria(x.categoria)) === cat)
     && (p.forma === null || x.forma === FORMA_DA[p.forma])
     && (p.min === null || x.valor >= p.min) && (p.max === null || x.valor <= p.max));

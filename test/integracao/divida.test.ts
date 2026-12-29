@@ -24,6 +24,7 @@ describe.skipIf(!url)('dívida antiga fora do gasto (integração)', () => {
         l('d2', '2033-04-06', 1471.16, 'Renegociação de pendências 3/7', 'Loans and financing'),
         l('d3', '2033-04-06', 367.79, 'Renegociação de pendências 1/4', 'Transfers'),
         l('d4', '2033-04-09', 9.4, 'ENCARGOS DE ATRASO', 'Bank fees'),
+        l('d6', '2033-04-10', 333, 'Saldo em atraso', 'Late payment and overdraft costs'), // 29/12: fatura rolada, não é dívida paga
         l('d5', '2033-04-12', 95, 'LOJA 2/3', 'Shopping'),
       ].join(',')}`);
     queries = await import('../../src/lib/queries');

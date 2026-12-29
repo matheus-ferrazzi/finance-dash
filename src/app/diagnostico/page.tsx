@@ -2,7 +2,7 @@ import { getDiagnostico, Resp } from '@/lib/queries';
 import { brl, traduzCategoria } from '@/lib/format';
 import { PageTitle, SectionTitle } from '../components/ui';
 import { SimuladorCorte } from '../components/SimuladorCorte';
-import { TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Tag } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -119,13 +119,12 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
       {d.semClassificacao.itens.length > 0 && (
         <div className="card mt-4">
           <div className="flex items-center gap-2 mb-3">
-            <HelpCircle size={15} className="text-faint" />
-            <SectionTitle>Gasto sem categoria clara</SectionTitle>
+            <Tag size={15} className="text-faint" />
+            <SectionTitle>Falta classificar</SectionTitle>
           </div>
           <p className="mb-3 text-xs text-muted">
-            <span className="tnum money">{brl(d.semClassificacao.total)}</span> em {d.mesRefLabel} que a Pluggy
-            não soube classificar — PIX e transferências soltas. Se tiver algo grande aqui que você reconhece,
-            vale categorizar pra parar de aparecer como buraco.
+            <span className="tnum money">{brl(d.semClassificacao.total)}</span> em {d.mesRefLabel} que o banco
+            mandou sem dizer o que foi, quase sempre Pix para uma pessoa. Quem reconhecer pode escolher a categoria em Gastos.
           </p>
           <div className="divide-y divide-border/60">
             {d.semClassificacao.itens.map((it, i) => (

@@ -2,16 +2,16 @@ import { q, qComLimite, qw, writerPool } from './db';
 import type { LinhaBruta, PedidoConsulta } from './consulta';
 import { currentMonthSP, escaparLike, normalizeMes, mesLongo, mesLabel, currentDateSP } from './format';
 import {
-  agruparDividas, chaveDivida, ehAtraso, ehEncargo, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso,
+  agruparDividas, chaveDivida, ehAtraso, ehEncargo, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso, sqlSaldoRolado,
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
 import { estadoMeta, metaDaMedia, previstoFimGastos } from './metaMes';
 import { CARTAO_SEM_FATURA, CASA_CATS, DIVIDA_ANTIGA, FIXO_META, GASTO_META, PARCELA, SEM_ESPELHO, SO_ESPELHO_REAL, VALOR_GASTO } from './recorteGasto';
 export { CASA_CATS } from './recorteGasto';
-import { categoriaEfetiva, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
+import { categoriaEfetiva, mesmaPessoa, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
 import { detectarAssinaturas, type Assinatura } from './assinaturas';
-import { agruparGastos, FIXO_DEBITO_CATS, grupoDaCategoria, type GrupoGasto } from './grupos';
+import { agruparGastos, FALTA_CLASSIFICAR, FIXO_DEBITO_CATS, grupoDaCategoria, type GrupoGasto } from './grupos';
 import { montarMes, padraoDe, type ResumoMes } from './contas';
 import { estimarDebito, REGRA_DEBITO, type MesDebito, type RegraDebito } from './debito';
 import { componentesPrevistos, type Componentes } from './backtest';
@@ -1649,19 +1649,24 @@ export async function getTrilhaDados(hoje: string = currentDateSP(), baseCasal?:
 type Cli = { query: (t: string, p?: any[]) => Promise<{ rows: any[] }> };
 
 async function regrasDoPainel(c: Cli): Promise<RegraPainel[]> {
-  const { rows } = await c.query(`SELECT id, tipo, chave, categoria FROM financas_categoria_painel`);
-  return rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria }));
+  const { rows } = await c.query(`SELECT id, tipo, chave, categoria, nome FROM financas_categoria_painel`);
+  return rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria, nome: x.nome ?? null }));
 }
 
 /** Lançamentos que uma regra alcança: a mesma seleção na prévia, na gravação e ao apagar.
  *  Texto: filtrado aqui com normalizarTexto — a mesma normalização da precedência (no SQL, translate/upper
  *  não cobrem todo acento nem todo espaço, e prévia/apagar divergiriam do que o worker aplica). */
-async function alcance(c: Cli, tipo: TipoRegra, chave: string) {
+async function alcance(c: Cli, tipo: TipoRegra, chave: string, nome: string | null) {
   const colunas = `id_transacao, descricao, categoria, classe, COALESCE(categoria_banco, categoria) AS categoria_banco,
             contraparte_doc, tipo_movimento, forma_pagamento, responsavel`;
   if (tipo === 'texto') {
     const { rows } = await c.query(`SELECT ${colunas} FROM financas_lancamentos`);
     return rows.filter((r) => normalizarTexto(r.descricao ?? '').includes(chave));
+  }
+  // 29/12: a regra por pessoa também vale quando o banco manda outro documento para o mesmo nome (categoriaEfetiva)
+  if (tipo === 'doc' && nome) {
+    const { rows } = await c.query(`SELECT ${colunas} FROM financas_lancamentos`);
+    return rows.filter((r) => r.contraparte_doc === chave || mesmaPessoa(nome, r.descricao));
   }
   const { rows } = await c.query(
     `SELECT ${colunas} FROM financas_lancamentos WHERE ${tipo === 'lancamento' ? 'id_transacao' : 'contraparte_doc'} = $1`,
@@ -1690,8 +1695,8 @@ async function resolver(c: Cli, p: PedidoRegra): Promise<{ tipo: TipoRegra; chav
 }
 
 /** O que muda se `regras` passarem a valer, nos lançamentos que (tipo, chave) alcança. */
-async function planejar(c: Cli, tipo: TipoRegra, chave: string, regras: RegraPainel[]) {
-  const linhas = await alcance(c, tipo, chave);
+async function planejar(c: Cli, tipo: TipoRegra, chave: string, nome: string | null, regras: RegraPainel[]) {
+  const linhas = await alcance(c, tipo, chave, nome);
   return linhas
     .map((r) => ({ r, novo: recalcular(paraRegra(r), regras) }))
     .filter(({ r, novo }) => novo.categoria !== r.categoria || novo.classe !== r.classe);
@@ -1709,7 +1714,7 @@ export async function previaRegra(p: PedidoRegra): Promise<{
   const alvo = await resolver(writerPool, p);
   if ('erro' in alvo) return alvo;
   const outras = (await regrasDoPainel(writerPool)).filter((r) => !(r.tipo === alvo.tipo && r.chave === alvo.chave));
-  const muda = await planejar(writerPool, alvo.tipo, alvo.chave, [...outras, { id: Number.MAX_SAFE_INTEGER, tipo: alvo.tipo, chave: alvo.chave, categoria: p.categoria }]);
+  const muda = await planejar(writerPool, alvo.tipo, alvo.chave, alvo.nome, [...outras, { id: Number.MAX_SAFE_INTEGER, tipo: alvo.tipo, chave: alvo.chave, categoria: p.categoria, nome: alvo.nome }]);
   const porCategoria: Record<string, number> = {};
   for (const { r } of muda) porCategoria[r.categoria] = (porCategoria[r.categoria] ?? 0) + 1;
   // F4 (pendência): mudar a categoria pode mudar a classe (uma entrada "receita" vira "estorno"): a prévia diz
@@ -1733,7 +1738,7 @@ export async function salvarRegra(p: PedidoRegra): Promise<{ id: number; afetado
       [alvo.tipo, alvo.chave, p.categoria, alvo.nome],
     );
     const id = Number(rows[0].id);
-    const muda = await planejar(cli, alvo.tipo, alvo.chave, await regrasDoPainel(cli));
+    const muda = await planejar(cli, alvo.tipo, alvo.chave, alvo.nome, await regrasDoPainel(cli));
     await gravarMudancas(cli, muda);
     await cli.query(`UPDATE financas_categoria_painel SET afetados = $2 WHERE id = $1`, [id, muda.length]);
     await cli.query('COMMIT');
@@ -1752,9 +1757,9 @@ export async function apagarRegra(id: number): Promise<{ afetados: number } | nu
   try {
     await cli.query('BEGIN');
     await cli.query('SELECT pg_advisory_xact_lock(4207)'); // uma escrita de regra por vez
-    const { rows } = await cli.query(`DELETE FROM financas_categoria_painel WHERE id = $1 RETURNING tipo, chave`, [id]);
+    const { rows } = await cli.query(`DELETE FROM financas_categoria_painel WHERE id = $1 RETURNING tipo, chave, nome`, [id]);
     if (!rows[0]) { await cli.query('ROLLBACK'); return null; }
-    const muda = await planejar(cli, rows[0].tipo, rows[0].chave, await regrasDoPainel(cli));
+    const muda = await planejar(cli, rows[0].tipo, rows[0].chave, rows[0].nome ?? null, await regrasDoPainel(cli));
     await gravarMudancas(cli, muda);
     await cli.query('COMMIT');
     return { afetados: muda.length };
@@ -1895,7 +1900,7 @@ async function getDiaADiaPorGrupo(inicio: string, fimExcl: string): Promise<Reco
   for (const [cat, v] of Array.from(porCat)) {
     const g = grupoDaCategoria(cat);
     if (g?.travado) continue;
-    const nome = g?.nome ?? 'Resto';
+    const nome = g?.nome ?? FALTA_CLASSIFICAR.nome;
     out[nome] = Math.round(((out[nome] ?? 0) + v) * 100) / 100;
   }
   return out;
@@ -2200,7 +2205,7 @@ export async function getDividaEntre(inicio: string, fimExcl: string, resp: Resp
   const r = rf(resp, 3);
   const [x] = await q<any>(
     `SELECT COALESCE(SUM(valor), 0)::float8 AS v FROM financas_lancamentos
-     WHERE classe = 'despesa' AND ${DIVIDA_ANTIGA} AND data_lancamento >= $1::date AND data_lancamento < $2::date${r.sql}`,
+     WHERE classe = 'despesa' AND ${DIVIDA_ANTIGA} AND NOT ${sqlSaldoRolado()} AND data_lancamento >= $1::date AND data_lancamento < $2::date${r.sql}`,
     [inicio, fimExcl, ...r.p],
   );
   return Math.round(Number(x.v) * 100) / 100;
@@ -2235,7 +2240,7 @@ export async function getMaioresGastos(resp: Resp, inicio: string, fimExcl: stri
     [inicio, fimExcl, ...r.p],
   );
   return rows
-    .filter((x) => grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? 'Resto') === grupo)
+    .filter((x) => grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome) === grupo)
     .slice(0, limite)
     // sem CPF/CNPJ: a descrição vai para a Groq e para o grupo
     .map((x) => ({ data: x.data, valor: Math.round(Number(x.valor) * 100) / 100, descricao: nomeSemDocumento(x.descricao) ?? '(sem descrição)', pessoa: x.pessoa, categoria: x.categoria }));

@@ -26,8 +26,13 @@ export function ehAtraso(descricao: string, categoria: string | null): boolean {
 
 /** 29/12: o custo do atraso (juros, multa, encargos). "Saldo em atraso" é a fatura anterior rolada: principal, não juros. */
 export function ehEncargo(descricao: string, categoria: string | null): boolean {
-  return ehAtraso(descricao, categoria) && !semAcento(descricao).includes('SALDO EM ATRASO');
+  return ehAtraso(descricao, categoria) && !ehSaldoRolado(descricao);
 }
+
+const SALDO_ROLADO = 'SALDO EM ATRASO';
+/** 29/12: a fatura anterior que rolou para esta; ninguém pagou nem comprou nada com ela. */
+export const ehSaldoRolado = (descricao: string): boolean => semAcento(descricao).includes(SALDO_ROLADO);
+export const sqlSaldoRolado = (desc = 'descricao'): string => `(upper(COALESCE(${desc}, '')) LIKE '%${SALDO_ROLADO}%')`;
 
 /**
  * 17/10: ehDivida || ehAtraso em SQL, das mesmas listas (a meta de gastos tira a dívida antiga no banco). As palavras

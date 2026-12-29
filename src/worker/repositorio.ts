@@ -44,8 +44,8 @@ export class PgRepo implements Repo {
   constructor(private readonly pool: Pool) {}
 
   async regrasPainel(): Promise<RegraPainel[]> {
-    const r = await this.pool.query(`SELECT id, tipo, chave, categoria FROM financas_categoria_painel`);
-    return r.rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria }));
+    const r = await this.pool.query(`SELECT id, tipo, chave, categoria, nome FROM financas_categoria_painel`);
+    return r.rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria, nome: x.nome ?? null }));
   }
 
   async contasAtivas(): Promise<Conta[]> {

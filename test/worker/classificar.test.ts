@@ -195,3 +195,35 @@ describe('classificação pelo destino (13/11)', () => {
     expect(classificar('Outros', 'ALGO', true, 'Débito', 'Ariane')).toBe('estorno');
   });
 });
+
+// 29/12 (2ª parte): a mesma loja vinha com uma categoria no cartão e outra no Pix
+describe('a loja manda na categoria, não o meio de pagamento (29/12)', () => {
+  it('pedágio e bilhete de transporte no cartão de débito vêm como "Shopping"', () => {
+    for (const d of ['COMPRA CARTAO DEB MC   04/07 RODOANEL PEDAGIO', 'Compra no débito|AUTO BAN JUNDIAI', 'COMPRA CARTAO DEB MC   14/11 AUTO BAN'])
+      expect(corrigirCategoria('Shopping', d), d).toBe('Tolls and in vehicle payment');
+    expect(corrigirCategoria('Shopping', 'Compra no débito|AUTOPASS S.A*ATM TMOB')).toBe('Public transportation');
+    expect(corrigirCategoria('Shopping', 'AUTO BANCO PECAS')).toBe('Shopping');
+  });
+  it('padaria de bairro e hortifruti são mercado', () => {
+    for (const c of ['Shopping', 'Food and drinks']) expect(corrigirCategoria(c, 'Compra no débito|PAES E DOCES EXEMPLO')).toBe('Groceries');
+    expect(corrigirCategoria('Shopping', 'Compra no débito|HORTIFRUTI EXEMPLO')).toBe('Groceries');
+  });
+  it('hospedagem de site e servidor são serviço digital', () => {
+    expect(corrigirCategoria('School', 'Dl *Hostingercombr')).toBe('Digital services');
+    expect(corrigirCategoria('Electronics', 'Pagamento de Pix QR Code ITGLOBAL.COM BR')).toBe('Digital services');
+    expect(corrigirCategoria('Outros', 'SERVERSPACE')).toBe('Digital services');
+  });
+  it('loja de jogos que vem como restaurante é jogo; restaurante continua restaurante', () => {
+    expect(corrigirCategoria('Eating out', 'Pagamento de Pix QR Code EXEMPLO GAMES')).toBe('Gaming');
+    expect(corrigirCategoria('Eating out', 'RESTAURANTE EXEMPLO')).toBe('Eating out');
+  });
+  it('acessório de celular em loja online não é conta de telefone', () => {
+    expect(corrigirCategoria('Telecommunications', 'Shopee *Lojadecapa')).toBe('Shopping');
+    expect(corrigirCategoria('Telecommunications', 'Mercadolivre*Loja 1/2')).toBe('Shopping');
+    expect(corrigirCategoria('Telecommunications', 'OPERADORA EXEMPLO')).toBe('Telecommunications');
+  });
+  it('estúdio de tatuagem sem categoria (Neon) é serviço, o mesmo grupo da tatuagem paga por Pix', () => {
+    expect(corrigirCategoria(null, 'ESTILO TATTOO        SAO PAULO    BR')).toBe('Services');
+    expect(corrigirCategoria('Outros', 'ESTUDIO DE TATUAGEM')).toBe('Services');
+  });
+});

@@ -12,8 +12,8 @@ describe('desafio do mês', () => {
     expect(d).toEqual({ mes: '2026-11', grupo: 'Mercado', emoji: '•', media: 1500, meta: 1350 });
     expect(desafioDoMes('2026-11', [g('Mercado', 3333)])!.meta).toBe(990); // média 1.111 → 999,9 → 990
   });
-  it('"Resto" (sem categoria) não vira desafio: não dá pra agir sobre ele', () => {
-    expect(desafioDoMes('2026-11', [g('Resto', 9000), g('Pet', 600)])!.grupo).toBe('Pet');
+  it('"Falta classificar" não vira desafio: não dá pra agir sobre ele', () => {
+    expect(desafioDoMes('2026-11', [g('Falta classificar', 9000), g('Pet', 600)])!.grupo).toBe('Pet');
   });
   it('média abaixo de R$ 100 por mês ou nenhum grupo livre: sem desafio', () => {
     expect(desafioDoMes('2026-11', [g('Pet', 240)])).toBeNull();

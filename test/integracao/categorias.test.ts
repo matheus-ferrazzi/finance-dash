@@ -75,6 +75,18 @@ describe.skipIf(!url)('categorias pelo painel (integração)', () => {
     expect(await queries.salvarRegra({ tipo: 'doc', idTransacao: 'c3', categoria: 'Gifts' })).toEqual({ erro: 'Este lançamento não tem CPF/CNPJ da contraparte.' });
   });
 
+  it('29/12: regra por pessoa alcança o mesmo nome completo com outro documento, na gravação e ao apagar', async () => {
+    await ins('p1', 'Transferência enviada|Beltrana Exemplo Souza', 'Transfers', '11122233344');
+    await ins('p2', 'PIX ENVIADO - DES  Beltrana Exemplo Souza 30/10 - DOCTO: 1', 'Transfer - PIX', '11122233399');
+    await ins('p3', 'Pix enviado Beltrana Exemplo Lima', 'Transfer - PIX', '99900011122');
+    const r = await queries.salvarRegra({ tipo: 'doc', idTransacao: 'p1', categoria: 'Gifts' });
+    expect(r).toMatchObject({ afetados: 2 });
+    const cats = async () => (await pool.query(`SELECT categoria FROM financas_lancamentos WHERE id_transacao IN ('p1','p2','p3') ORDER BY id_transacao`)).rows.map((x) => x.categoria);
+    expect(await cats()).toEqual(['Gifts', 'Gifts', 'Transfer - PIX']);
+    await queries.apagarRegra((r as { id: number }).id);
+    expect(await cats()).toEqual(['Transfers', 'Transfer - PIX', 'Transfer - PIX']);
+  });
+
   it('apagar: volta ao banco, ou a outra regra que ainda valha', async () => {
     await ins('c7', 'MERCADINHO BOM', 'Shopping', null);
     const fraca = await queries.salvarRegra({ tipo: 'texto', idTransacao: 'c7', texto: 'mercadinho', categoria: 'Groceries' });

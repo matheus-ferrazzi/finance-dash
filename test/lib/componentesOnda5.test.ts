@@ -45,7 +45,7 @@ describe('Gastos (Onda 5)', () => {
   it('barra empilhada + grupos com seta; depois do 4º, "+ N grupos"; valores com money', () => {
     const g = (nome: string, total: number, seta: string | null = null) => ({ nome, emoji: '•', total, cats: ['Groceries'], seta, categorias: [] });
     const h = renderToStaticMarkup(createElement(GruposGastos, {
-      grupos: [g('Casa', 500, '➖'), g('Mercado', 300, '⏫'), g('Saúde', 100), g('Pet', 50), g('Compras', 40), g('Resto', 10)],
+      grupos: [g('Casa', 500, '➖'), g('Mercado', 300, '⏫'), g('Saúde', 100), g('Pet', 50), g('Compras', 40), g('Falta classificar', 10)],
       total: 1000, titulo: 'Tudo que saiu em outubro', hrefs: { Casa: '/gastos?grupo=Casa' }, periodo: null,
     }));
     expect(h).toContain('Tudo que saiu em outubro');

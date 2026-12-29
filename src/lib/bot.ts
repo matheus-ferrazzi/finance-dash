@@ -1,6 +1,6 @@
 // E1: montadores puros das respostas das ferramentas do bot (as contas que o modelo não pode fazer).
 // E3: o gasto em dinheiro vivo entra somado, e cada item diz quanto dele foi em dinheiro.
-import { agruparGastos, grupoDaCategoria } from './grupos';
+import { agruparGastos, FALTA_CLASSIFICAR, grupoDaCategoria } from './grupos';
 import { traduzCategoria } from './format';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -19,7 +19,7 @@ export function montarGasto(porCat: ReadonlyMap<string, number>, grupo: string |
   if (grupo === null) {
     const porGrupo = new Map<string, number>();
     for (const [cat, v] of dinheiro) {
-      const g = grupoDaCategoria(cat)?.nome ?? 'Resto';
+      const g = grupoDaCategoria(cat)?.nome ?? FALTA_CLASSIFICAR.nome;
       porGrupo.set(g, r2((porGrupo.get(g) ?? 0) + v));
     }
     const itens = agruparGastos(tudo, 0).map((g) => ({ nome: g.nome, valor: r2(g.total), dinheiro: porGrupo.get(g.nome) ?? 0 }))
@@ -27,7 +27,7 @@ export function montarGasto(porCat: ReadonlyMap<string, number>, grupo: string |
     return { total: soma(tudo), totalDinheiro: soma(dinheiro), itens };
   }
   const itens = Array.from(tudo.entries())
-    .filter(([cat]) => (grupoDaCategoria(cat)?.nome ?? 'Resto') === grupo)
+    .filter(([cat]) => (grupoDaCategoria(cat)?.nome ?? FALTA_CLASSIFICAR.nome) === grupo)
     // 28/10: o nome do painel, não o código interno ("Groceries"): o Zeca copiava o código para o grupo
     .map(([cat, valor]) => ({ nome: traduzCategoria(cat), valor: r2(valor), dinheiro: dinheiro.get(cat) ?? 0 }))
     .filter((i) => i.valor > 0)

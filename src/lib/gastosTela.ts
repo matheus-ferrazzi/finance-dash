@@ -1,8 +1,8 @@
 // Onda 5 (Gastos): contas da tela — dia a dia, crédito, grupos com categorias e seta vs média.
 import type { CatGroup } from '../app/components/CategoryAccordion';
-import { categoriaNoFiltro, grupoDaCategoria } from './grupos';
+import { categoriaNoFiltro, FALTA_CLASSIFICAR, grupoDaCategoria } from './grupos';
 import { seta } from './seta';
-import { ehAtraso, ehDivida } from './trilha';
+import { ehAtraso, ehDivida, ehSaldoRolado } from './trilha';
 
 export type LancGasto = {
   id: string; data: string; valor: number; descricao: string; categoria: string; banco: string; responsavel: string;
@@ -22,10 +22,11 @@ export const noCredito = (ls: LancGasto[]) => soma(ls.filter((x) => x.forma === 
  * 20/10 (L2, decisão do Matheus): a dívida antiga (renegociação, parcelamento de fatura, empréstimo, juros e encargos
  * de atraso) sai do total de Gastos e da Visão geral — a mesma regra da meta (ehDivida/ehAtraso, das mesmas listas do
  * DIVIDA_ANTIGA em SQL) — e aparece à parte. A categoria já chega efetiva (getDespesas).
+ * 29/12: o "Saldo em atraso" (a fatura anterior que rolou) não é nem consumo nem pagamento: fica fora dos dois.
  */
 export function separarDivida<T extends { descricao: string; categoria: string; valor: number }>(ls: readonly T[]) {
   const consumo: T[] = [], divida: T[] = [];
-  for (const x of ls) (ehDivida(x.descricao, x.categoria) || ehAtraso(x.descricao, x.categoria) ? divida : consumo).push(x);
+  for (const x of ls) if (!ehSaldoRolado(x.descricao)) (ehDivida(x.descricao, x.categoria) || ehAtraso(x.descricao, x.categoria) ? divida : consumo).push(x);
   return { consumo, divida, totalDivida: r2(divida.reduce((s, x) => s + x.valor, 0)) };
 }
 // o pg entrega a coluna date como Date (meia-noite local), apesar do tipo dizer string: aceita os dois
@@ -36,7 +37,7 @@ export const cabeNoMes = (gasto: number, sobra: number) => r2(gasto + Math.max(0
 
 function grupoDe(cat: string) {
   const g = grupoDaCategoria(cat);
-  return g ? { nome: g.nome, emoji: g.emoji } : { nome: 'Resto', emoji: '❓' };
+  return g ? { nome: g.nome, emoji: g.emoji } : { ...FALTA_CLASSIFICAR };
 }
 
 /** Média mensal por grupo nos meses dados (mês sem gasto no grupo conta como 0). */

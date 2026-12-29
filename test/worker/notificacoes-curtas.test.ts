@@ -224,3 +224,22 @@ describe('casos que já valiam nas mensagens longas', () => {
     for (const a of todos) curta(montarAviso({ hoje: '2026-12-20', avisos: [a] }, null, L).texto);
   });
 });
+
+// 29/12 (item 5): banco sem atualizar há mais de 24 h — a mensagem que usa o saldo diz de quando ele é
+describe('idade do saldo', () => {
+  const velho = 'Banco B (Fulana) de 27/12';
+  const frase = 'O saldo do Banco B (Fulana) é de 27/12.';
+  it('diário, vence amanhã e os avisos que dependem do saldo; ainda curtas', () => {
+    const d = montarDiario({ ...dia, contas: [{ nome: 'Luz', valor: 120, quando: 'hoje' }], saldoVelho: velho }, L);
+    const v = montarVence({ contas: [{ nome: 'Luz', valor: 120 }, { nome: 'Gás', valor: 90 }], saldo: 100, saldoVelho: velho }, L);
+    const a = montarAviso({ hoje: '2026-12-20', avisos: [neg], saldoVelho: velho }, null, L).texto;
+    for (const t of [d, v, a]) { expect(linhas(t)).toContain(frase); curta(t); }
+  });
+  it('em dia, ou aviso que não usa saldo: sem a linha', () => {
+    expect(montarDiario(dia, L)).not.toContain('O saldo do');
+    expect(montarAviso({ hoje: '2026-12-20', avisos: [parcial], saldoVelho: velho }, null, L).texto).not.toContain('O saldo do');
+  });
+  it('banco que nunca atualizou', () => {
+    expect(montarDiario({ ...dia, saldoVelho: 'Banco B (Fulana), que nunca atualizou' }, L)).toContain('O saldo do Banco B (Fulana) nunca atualizou.');
+  });
+});

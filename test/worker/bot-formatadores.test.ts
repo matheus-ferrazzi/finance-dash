@@ -31,7 +31,14 @@ describe('formatar (texto montado da trava)', () => {
   });
   it('situacao_mes, simular_compra (cabe e não cabe), trilha', () => {
     expect(formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 10, fechaCom: -500, saiDoVermelho: null, link: '/' }, 'https://p'))
-      .toContain(`💸 Hoje dá pra gastar *${brl(50)}* no débito e PIX`);
+      .toContain(`💸 out/26 (casal): hoje dá pra gastar *${brl(50)}*`);
+    // 29/12: um número só; a resposta diz qual limite vale, o saldo (com a data, se velho) e a meta
+    const t = formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 50, limitadoPor: 'meta', ritmoAtualDia: 80, diasRestantes: 10, fechaCom: 500, nessePassoFechaEm: -20,
+      saldoNasContas: 900, saldoVelho: 'B (X) de 27/12', meta: { meta: 4000, gasto: 3000 }, saiDoVermelho: null, link: '/' }, 'https://p');
+    expect(t).toContain(`hoje dá pra gastar *${brl(50)}*, pela meta do mês`);
+    expect(t).toContain(`🏦 Nas contas: ${brl(900)}\n⏱️ Saldo do B (X) de 27/12`);
+    expect(t).toContain(`🎯 Meta de gastos: já foram ${brl(3000)} de ${brl(4000)}`);
+    expect(t).toContain(`📈 Pela média, fecha em *${brl(500)}*\n📉 Nesse passo, fecha em *${brl(-20)}*`);
     // auditoria 18/10: sem faixa calibrada é "pela média"; calibrada afirma
     const sit = { mesLabel: 'out/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 10, fechaCom: -500, link: '/' };
     expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null }, 'https://p')).toContain('🗓️ Pela média, não sai do vermelho nos próximos 24 meses');
@@ -39,7 +46,7 @@ describe('formatar (texto montado da trava)', () => {
     expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null, calibrada: true }, 'https://p')).toContain('🗓️ Não sai do vermelho nos próximos 24 meses');
     // N11: no último dia também (era sempre 0 e sumia); sem a linha do ritmo
     const ult = formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 70, ritmoAtualDia: 80, diasRestantes: 0, fechaCom: 100, saiDoVermelho: null, link: '/' }, 'https://p');
-    expect(ult).toContain(`💸 Hoje dá pra gastar *${brl(70)}* no débito e PIX`);
+    expect(ult).toContain(`hoje dá pra gastar *${brl(70)}*`);
     expect(ult).not.toContain('Ritmo');
     expect(formatar('simular_compra', { valorTotal: 3000, parcelas: 10, parcela: 300, cabe: true, mesQueFura: null, aprofunda: 0, link: '/simulador' }, 'https://p'))
       .toContain('✅ Cabe');
@@ -79,7 +86,7 @@ describe('faturas (N4: a última fechada de cada cartão, com situação)', () =
       { banco: 'C', pessoa: 'Matheus', total: 300, vencimento: '04/10', situacao: 'atrasada', falta: 200 },
       { banco: 'D', pessoa: 'Ariane', total: 170, vencimento: '05/10', situacao: 'paga', falta: 0 },
     ], total: 700, link: '/faturas' }, 'https://p');
-    expect(t).toContain(`💳 Faturas a pagar: *${brl(700)}*`);
+    expect(t).toContain(`💳 Faturas a pagar (casal): *${brl(700)}*`);
     expect(t).toContain(`🔸 B (Matheus): falta ${brl(500)} de ${brl(800)}, vence 20/10`);
     expect(t).toContain(`🔴 C (Matheus): falta ${brl(200)} de ${brl(300)}, venceu 04/10 (em atraso)`);
     expect(t).toContain(`🧩 A (Ariane): ${brl(480)} de 02/10, parcelada`);
@@ -198,13 +205,31 @@ describe('consultar e calcular', () => {
     expect(caminhoDa('consultar', { o_que: 'dia_a_dia', periodo: 'este_mes', agrupar: 'loja', limite: 3 }, 'Matheus'))
       .toBe('/api/bot/consulta?o_que=dia_a_dia&periodo=este_mes&pessoa=casal&agrupar=loja&limite=3');
   });
-  it('texto montado: regra, total e até 6 linhas', () => {
-    const d = { regra: 'gasto: débito, crédito e dinheiro vivo; sem dívida antiga', periodo: 'set/26', pessoa: 'casal', total: 450, totalDinheiro: 50, qtd: 3,
-      linhas: Array.from({ length: 8 }, (_, i) => ({ chave: `LOJA ${i}`, valor: 10 + i, qtd: 1 })), cortadas: 0, link: '/gastos' };
+  it('texto montado: o que foi entendido, regra, total e até 10 linhas', () => {
+    const d = { oQue: 'gastos', filtro: 'Comer fora, "padaria"', regra: 'gasto: débito, crédito e dinheiro vivo; sem dívida antiga', periodo: 'set/26', pessoa: 'casal', total: 450, totalDinheiro: 50, qtd: 3,
+      linhas: Array.from({ length: 12 }, (_, i) => ({ chave: `LOJA ${i}`, valor: 10 + i, qtd: 1 })), cortadas: 0, link: '/gastos' };
     const t = formatar('consultar', d, 'https://p');
-    expect(t).toContain((450).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+    expect(t.split('\n')[0]).toBe(`📊 Gastos em set/26 (casal, Comer fora, "padaria"): *${brl(450)}* em 3 lançamentos (💵 ${brl(50)})`);
     expect(t).toContain('sem dívida antiga');
-    expect(t.split('\n').filter((x) => x.startsWith('•'))).toHaveLength(6);
+    expect(t.split('\n').filter((x) => x.startsWith('•'))).toHaveLength(10);
+    expect(t).toContain('… e mais 2');
     expect(t).toContain('👉 https://p/gastos');
+  });
+});
+
+// 29/12 (item 5): na consulta o texto é sempre do código — a busca e a calculadora também têm o seu
+describe('busca e calculadora montadas', () => {
+  it('busca: nenhum, ou o gasto com a categoria', () => {
+    expect(formatar('buscar_lancamentos', { itens: [] }, 'https://p')).toBe('🔎 Não achei nenhum gasto com isso.');
+    expect(formatar('buscar_lancamentos', { itens: [{ ref: 'L1', data: '05/10', valor: 30, descricao: 'PADARIA', pessoa: 'Ariane', categoria: 'Mercado' }] }, 'https://p'))
+      .toBe(`🔎 05/10 PADARIA: ${brl(30)} (Ariane), em Mercado\nPara mudar a categoria, diga para qual.`);
+  });
+  it('conta: com vírgula e os sinais de sempre', () => {
+    expect(formatar('calcular', { expressao: '1086.14 / 2', resultado: 543.07 }, 'https://p')).toBe('🧮 1.086,14 ÷ 2 = 543,07');
+  });
+  it('mensagens novas têm nome', () => {
+    const t = formatar('mensagens_do_zeca', { mensagens: [{ tipo: 'vence', quando: 'q', texto: 'x' }, { tipo: 'mes-novo', quando: 'q', texto: 'y' }] }, 'https://p');
+    expect(t).toContain('(vence amanhã)');
+    expect(t).toContain('(mês novo)');
   });
 });

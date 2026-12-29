@@ -18,6 +18,8 @@ export type PedidoConsulta = {
 /** `valor` já com o sinal do gasto (estorno negativo); `forma` 'Débito' | 'Crédito' | 'Dinheiro' | ''; `data` AAAA-MM-DD */
 export type LinhaBruta = { data: string; valor: number; descricao: string; categoria: string; pessoa: string; forma: string };
 export type ResultadoConsulta = {
+  /** 29/12: o que foi entendido do pedido, para a primeira linha da resposta */
+  oQue: OQue; filtro: string | null;
   regra: string; periodo: string; pessoa: Resp; total: number; totalDinheiro: number; qtd: number;
   linhas: { chave: string; valor: number; qtd: number }[]; cortadas: number;
 };
@@ -110,6 +112,18 @@ function chaveDa(x: LinhaBruta, a: Agrupar): string {
   }
 }
 
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Os filtros do pedido em palavras ("Comer fora, "padaria", no crédito, a partir de R$ 100,00"); sem filtro, null. */
+export function filtroEmPalavras(p: PedidoConsulta): string | null {
+  const conhecida = p.categoria && CATEGORIAS_CONHECIDAS.find((c) => semAcento(c) === semAcento(p.categoria!));
+  const f = [
+    p.grupo, conhecida ? traduzCategoria(conhecida) : p.categoria, p.texto ? `"${p.texto}"` : null,
+    p.forma ? { debito: 'no débito', credito: 'no crédito', dinheiro: 'em dinheiro' }[p.forma] : null,
+    p.min !== null ? `a partir de ${brl(p.min)}` : null, p.max !== null ? `até ${brl(p.max)}` : null,
+  ].filter(Boolean);
+  return f.length ? f.join(', ') : null;
+}
+
 export function agregarConsulta(linhas: LinhaBruta[], p: PedidoConsulta): ResultadoConsulta {
   const cat = p.categoria ? semAcento(p.categoria) : null;
   const filtradas = linhas.filter((x) =>
@@ -119,7 +133,7 @@ export function agregarConsulta(linhas: LinhaBruta[], p: PedidoConsulta): Result
     && (p.min === null || x.valor >= p.min) && (p.max === null || x.valor <= p.max));
   const total = r2(filtradas.reduce((s, x) => s + x.valor, 0));
   const totalDinheiro = r2(filtradas.filter((x) => x.forma === 'Dinheiro').reduce((s, x) => s + x.valor, 0));
-  const base = { regra: REGRA_DO[p.oQue], periodo: p.periodo.label, pessoa: p.pessoa, total, totalDinheiro, qtd: filtradas.length };
+  const base = { oQue: p.oQue, filtro: filtroEmPalavras(p), regra: REGRA_DO[p.oQue], periodo: p.periodo.label, pessoa: p.pessoa, total, totalDinheiro, qtd: filtradas.length };
   if (p.agrupar === 'nada') return { ...base, linhas: [], cortadas: 0 };
   // a primeira data de cada chave ordena por data (dia, semana, mês)
   const grupos = new Map<string, { chave: string; valor: number; qtd: number; data: string }>();

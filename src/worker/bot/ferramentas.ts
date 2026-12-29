@@ -12,7 +12,7 @@ const fn = (name: string, description: string, properties: object = {}, required
   ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 
 export const TOOLS = [
-  fn('situacao_mes', 'Quanto dá pra gastar hoje, ritmo de gasto por dia, como o mês fecha e quando sai do vermelho.'),
+  fn('situacao_mes', 'Quanto dá pra gastar hoje, saldo nas contas, meta de gastos, ritmo por dia, como o mês fecha e quando sai do vermelho.'),
   fn('gasto_periodo', 'Total gasto num período, dividido por grupo (ou por categoria dentro de um grupo).', { periodo: PERIODO, pessoa: PESSOA, grupo: GRUPO }, ['periodo']),
   fn('maiores_gastos', 'Os maiores lançamentos de gasto de um período (até 10).', { periodo: PERIODO, pessoa: PESSOA, grupo: GRUPO }, ['periodo']),
   fn('comparar', 'Compara o gasto de dois períodos, por grupo, com a diferença pronta.', { periodo_a: PERIODO, periodo_b: PERIODO, pessoa: PESSOA }, ['periodo_a', 'periodo_b']),
@@ -45,7 +45,7 @@ export const TOOLS = [
       ordem: { type: 'string', enum: ['valor', 'data'] }, limite: { type: 'integer', minimum: 1, maximum: 20 } }, ['o_que', 'periodo']),
   fn('calcular', 'Calculadora para toda conta (soma, diferença, divisão, quantas vezes, %). Números com ponto; + - * / ( ) e %.',
     { expressao: { type: 'string', description: 'ex.: (1086.14 - 950) / 950 * 100' } }, ['expressao']),
-  fn('mensagens_do_zeca', 'As mensagens que você (Zeca) mandou no grupo nas últimas 36 horas: diário, semanal, mensal, meta, alertas e gasto grande, com o horário. Use para explicar uma delas.'),
+  fn('mensagens_do_zeca', 'As mensagens que você (Zeca) mandou no grupo nas últimas 36 horas: diário, avisos, vencimentos, semanal, mensal, meta, tetos, trilha e gasto grande, com o horário. Use para explicar uma delas.'),
 ];
 // E2/E3: rodam no worker (busca guarda refs; propostas não gravam); 22/10: mensagens do Zeca
 export const LOCAIS = ['buscar_lancamentos', 'propor_categoria', 'propor_conta_avulsa', 'propor_gasto_dinheiro', 'mensagens_do_zeca', 'calcular'];
@@ -83,14 +83,27 @@ export function caminhoDa(nome: string, args: Record<string, unknown>, quem: str
 const brl = (v: unknown) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fim = (painel: string, link: string) => ['', `👉 ${painel.replace(/\/+$/, '')}${link}`];
 const quem = (p: string) => (p === 'casal' ? 'casal' : p);
+const LINHAS = 10;
+export const O_QUE: Record<string, string> = { gastos: 'Gastos', dia_a_dia: 'Dia a dia', entradas: 'Entradas', lancamentos: 'Lançamentos' };
+const NOME_MSG: Record<string, string> = {
+  diario: 'diário', semanal: 'semanal', mensal: 'mensal', meta: 'meta', 'alerta-meta': 'alerta da meta', gasto: 'gasto grande',
+  aviso: 'aviso', vence: 'vence amanhã', tetos: 'tetos', trilha: 'trilha', 'mes-novo': 'mês novo',
+};
+/** a conta como se escreve aqui: vírgula, × e ÷ */
+const contaPt = (e: string) => e.replace(/\d+(?:\.\d+)?/g, (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 4 })).replace(/\*/g, '×').replace(/\//g, '÷');
 
 export function formatar(nome: string, d: any, painel: string): string {
   const l: string[] = [];
   switch (nome) {
     case 'situacao_mes':
-      l.push(`💸 Hoje dá pra gastar *${brl(d.dapraGastarHoje)}* no débito e PIX`);
+      // 29/12: um número só (o menor entre a conta e a meta), com o limite que vale
+      l.push(`💸 ${d.mesLabel} (casal): hoje dá pra gastar *${brl(d.dapraGastarHoje)}*${d.limitadoPor === 'meta' ? ', pela meta do mês' : d.limitadoPor === 'conta' ? ', pelo dinheiro em conta' : ''}`);
       if (d.diasRestantes > 0) l.push(`${d.ritmoAtualDia > d.dapraGastarHoje ? '🔥' : '🐢'} Ritmo: ${brl(d.ritmoAtualDia)} por dia`);
-      l.push(`${d.fechaCom < 0 ? '📉' : '📈'} ${d.mesLabel} fecha em *${brl(d.fechaCom)}*`);
+      if (typeof d.saldoNasContas === 'number') l.push(`🏦 Nas contas: ${brl(d.saldoNasContas)}`);
+      if (d.saldoVelho) l.push(`⏱️ Saldo do ${d.saldoVelho}`);
+      if (d.meta) l.push(`🎯 Meta de gastos: já foram ${brl(d.meta.gasto)} de ${brl(d.meta.meta)}`);
+      l.push(`${d.fechaCom < 0 ? '📉' : '📈'} Pela média, fecha em *${brl(d.fechaCom)}*`);
+      if (typeof d.nessePassoFechaEm === 'number' && d.diasRestantes > 0) l.push(`${d.nessePassoFechaEm < 0 ? '📉' : '📈'} Nesse passo, fecha em *${brl(d.nessePassoFechaEm)}*`);
       // auditoria 18/10: sem a faixa calibrada a projeção longa é só a média — não vira certeza
       if (d.fechaCom < 0) {
         const media = d.calibrada ? '' : 'Pela média, ';
@@ -105,10 +118,11 @@ export function formatar(nome: string, d: any, painel: string): string {
       if (d.divida > 0) l.push(`🏦 Fora do total: ${brl(d.divida)} pagando dívida antiga`);
       break;
     case 'consultar':
-      l.push(`📊 ${d.periodo} (${quem(d.pessoa)}): *${brl(d.total)}*${d.totalDinheiro > 0 ? ` (💵 ${brl(d.totalDinheiro)})` : ''}`);
-      l.push(`ℹ️ ${d.regra}`);
-      for (const i of (d.linhas ?? []).slice(0, 6)) l.push(`• ${i.chave}: ${brl(i.valor)}`);
-      if ((d.linhas?.length ?? 0) > 6 || d.cortadas > 0) l.push(`… e mais ${(d.linhas.length - Math.min(6, d.linhas.length)) + (d.cortadas ?? 0)}`);
+      // 29/12: a primeira linha diz o que foi entendido (o quê, período, pessoa e filtros)
+      l.push(`📊 ${O_QUE[d.oQue] ?? 'Total'} em ${d.periodo} (${quem(d.pessoa)}${d.filtro ? `, ${d.filtro}` : ''}): *${brl(d.total)}*${d.qtd > 0 ? ` em ${d.qtd} lançamento${d.qtd > 1 ? 's' : ''}` : ''}${d.totalDinheiro > 0 ? ` (💵 ${brl(d.totalDinheiro)})` : ''}`);
+      if (d.regra) l.push(`ℹ️ ${d.regra}`);
+      for (const i of (d.linhas ?? []).slice(0, LINHAS)) l.push(`• ${i.chave}: ${brl(i.valor)}`);
+      if ((d.linhas?.length ?? 0) > LINHAS || d.cortadas > 0) l.push(`… e mais ${Math.max(0, d.linhas.length - LINHAS) + (d.cortadas ?? 0)}`);
       if (!d.qtd) l.push('💤 Nada encontrado no período.');
       break;
     case 'maiores_gastos':
@@ -125,7 +139,7 @@ export function formatar(nome: string, d: any, painel: string): string {
     case 'faturas': {
       // N4: a última fatura FECHADA de cada cartão (histórico), com situação — não o limite usado
       const de = (s: string) => d.itens.filter((x: any) => x.situacao === s);
-      l.push(d.total > 0 ? `💳 Faturas a pagar: *${brl(d.total)}*` : '💳 Nenhuma fatura a pagar agora');
+      l.push(d.total > 0 ? `💳 Faturas a pagar (casal): *${brl(d.total)}*` : '💳 Nenhuma fatura a pagar agora');
       for (const f of de('a_vencer')) l.push(`🔸 ${f.banco} (${f.pessoa}): falta ${brl(f.falta)} de ${brl(f.total)}, vence ${f.vencimento}`);
       for (const f of de('atrasada')) l.push(`🔴 ${f.banco} (${f.pessoa}): falta ${brl(f.falta)} de ${brl(f.total)}, venceu ${f.vencimento} (em atraso)`);
       for (const f of de('parcelada')) l.push(`🧩 ${f.banco} (${f.pessoa}): ${brl(f.total)} de ${f.vencimento}, parcelada`);
@@ -133,7 +147,7 @@ export function formatar(nome: string, d: any, painel: string): string {
       break;
     }
     case 'contas_do_mes':
-      l.push(`🧾 Contas de ${d.mesLabel}: falta *${brl(d.totalFalta)}*`);
+      l.push(`🧾 Contas de ${d.mesLabel} (casal): falta *${brl(d.totalFalta)}*`);
       for (const c of d.falta) l.push(`🔸 ${c.nome}: ${brl(c.valor)}${c.vence ? `, vence dia ${c.vence}` : ''}`);
       for (const c of d.aConfirmar) l.push(`❔ ${c.nome}: ${brl(c.valor)} (marcada, banco não confirmou)`);
       if (d.pagas.length) l.push(`✅ ${d.pagas.length} paga(s)`);
@@ -161,12 +175,18 @@ export function formatar(nome: string, d: any, painel: string): string {
       break;
     case 'mensagens_do_zeca': {
       // 22/10: reserva quando a explicação do modelo não passa na trava — o título de cada mensagem enviada
-      const NOME: Record<string, string> = { diario: 'diário', semanal: 'semanal', mensal: 'mensal', meta: 'meta', 'alerta-meta': 'alerta da meta', gasto: 'gasto grande' };
       const ms: { tipo: string; quando: string; texto: string }[] = d.mensagens ?? [];
       if (!ms.length) l.push('📨 Nenhuma mensagem minha nas últimas 36 horas.');
-      else l.push('📨 O que mandei nas últimas 36 horas:', ...ms.map((m) => `• ${m.quando} (${NOME[m.tipo] ?? m.tipo}): ${m.texto.split('\n')[0]}`));
+      else l.push('📨 O que mandei nas últimas 36 horas:', ...ms.map((m) => `• ${m.quando} (${NOME_MSG[m.tipo] ?? m.tipo}): ${m.texto.split('\n')[0]}`));
       break;
     }
+    // 29/12: na consulta o texto é sempre do código, então a busca e a conta também têm o seu
+    case 'buscar_lancamentos': {
+      const it = d.itens?.[0];
+      return it ? `🔎 ${it.data} ${it.descricao}: ${brl(it.valor)} (${it.pessoa}), em ${it.categoria}\nPara mudar a categoria, diga para qual.` : '🔎 Não achei nenhum gasto com isso.';
+    }
+    case 'calcular':
+      return `🧮 ${contaPt(d.expressao)} = ${Number(d.resultado).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`;
     default:
       return 'Não sei responder isso.';
   }

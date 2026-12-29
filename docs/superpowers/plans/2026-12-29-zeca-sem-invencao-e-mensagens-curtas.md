@@ -1,7 +1,18 @@
 # Zeca sem invenção e mensagens curtas: plano
 
-**Situação:** proposta, aguardando aprovação. Os itens 1 a 4 da auditoria de 29/12 (ingestão das 7h, meta, avisos do
-diário, categorias) já estão implementados no mesmo PR deste arquivo. Os exemplos usam valores inventados (repo público).
+**Situação:** aprovado em 29/12 e implementado no mesmo PR dos itens 1 a 4 da auditoria (ingestão das 7h, meta, avisos do
+diário, categorias). Os exemplos usam valores inventados (repo público).
+
+**Decisões do Matheus (29/12)**
+1. Com o CI verde: merge, deploy do painel e do worker e reprocessamento dos lançamentos antigos.
+2. "Dá pra gastar" é um número só, o menor entre o dinheiro em conta e a meta.
+3. Mensagens às 8h, 12h e 17h; a das 17h só quando algo vence no dia seguinte.
+4. No "por quê", o modelo escreve a ligação entre os fatos, sem poder digitar números.
+
+**O que mudou em relação à proposta**
+- Mensal (dia 1) e mês novo (dia 2) saem às 12h, não às 9h, por causa da decisão 3.
+- Item 5 e item 6 vão no mesmo deploy, sem os três dias em sombra: as mensagens foram simuladas com os dados de produção.
+- O limite de 24 h da idade do saldo foi medido: em dezembro, às 8h, teria aparecido em 1 de 29 dias.
 
 **Objetivo**
 - Item 5: nenhum número ou fato de mensagem depende do que um modelo de linguagem escreveu.
@@ -63,7 +74,7 @@ Se isso incomodar, o caso 3 também vira texto montado e o modelo deixa de escre
 - Até 4 mensagens por dia no grupo, nenhuma antes das 8h. Passou disso, ficam as mais graves.
 - Um teste mede linhas e valores de cada mensagem e falha se passar do limite.
 
-### Agenda proposta
+### Agenda
 
 | Quando | Mensagem | Hoje |
 |---|---|---|
@@ -74,8 +85,8 @@ Se isso incomodar, o caso 3 também vira texto montado e o modelo deixa de escre
 | Sexta, 12h | Só os grupos que passaram do teto ou estão perto | meta, 15 linhas |
 | Segunda, 12h | Semana: total contra a média e o grupo que mais subiu | semanal, 19 linhas |
 | Quarta, 12h | Desafio do mês e próximo passo da trilha | semanal |
-| Dia 1, 9h | Como o mês fechou | mensal, 16 linhas |
-| Dia 2, 9h | Meta e desafio do mês novo | mensal |
+| Dia 1, 12h | Como o mês fechou | mensal, 16 linhas |
+| Dia 2, 12h | Meta e desafio do mês novo | mensal |
 | Na hora | Gasto grande e alerta da meta | igual |
 
 Em dia comum são 2 a 3 mensagens curtas, contra cerca de 2 longas hoje.
@@ -101,14 +112,5 @@ Os outros estão dentro.
 ### Etapas
 1. `textosD.ts`: textos novos como funções puras, com o teste de tamanho.
 2. `motor.ts` e `cli.ts`: bots novos, limite diário e memória dos avisos repetidos.
-3. Três dias em sombra (grava sem enviar), comparando com as mensagens atuais.
-4. Trocar em `NOTIF_REAL` e desligar as antigas no mesmo deploy.
-
-## Ordem e decisões
-
-Primeiro o item 6, que muda o que chega todo dia; depois o item 5. Um PR para cada.
-
-A confirmar antes de começar:
-1. O "dá pra gastar" único é o menor entre caixa e meta?
-2. A agenda acima serve, ou há horário a evitar?
-3. No "por quê", o modelo ainda escreve a ligação ou tudo vira texto montado?
+3. Simular a semana com os dados de produção (só leitura) e medir linhas e valores.
+4. Incluir os bots novos em `NOTIF_REAL` no deploy.

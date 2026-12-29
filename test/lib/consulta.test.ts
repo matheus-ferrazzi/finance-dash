@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agregarConsulta, lerPedidoConsulta, type LinhaBruta, type PedidoConsulta } from '../../src/lib/consulta';
+import { agregarConsulta, filtroEmPalavras, lerPedidoConsulta, type LinhaBruta, type PedidoConsulta } from '../../src/lib/consulta';
 
 const HOJE = '2026-10-28';
 const ler = (q: string) => lerPedidoConsulta(new URLSearchParams(q), HOJE);
@@ -110,4 +110,16 @@ it('categoria desconhecida: erro que manda usar o texto (loja); conhecida, pelo 
   if (!r.ok) expect(r.erro).toMatch(/categoria.*texto/);
   expect(ler('o_que=gastos&periodo=este_mes&categoria=restaurante').ok).toBe(true);
   expect(ler('o_que=gastos&periodo=este_mes&categoria=Groceries').ok).toBe(true);
+});
+
+// 29/12 (item 5): a resposta diz o que foi entendido
+describe('filtroEmPalavras', () => {
+  const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  it('todos os filtros, com a categoria pelo nome do painel; sem filtro, null', () => {
+    expect(filtroEmPalavras(pedido({ categoria: 'groceries', texto: 'padaria', forma: 'credito', min: 100, max: 200 })))
+      .toBe(`Mercado, "padaria", no crédito, a partir de ${brl(100)}, até ${brl(200)}`);
+    expect(filtroEmPalavras(pedido({ grupo: 'Comer fora' }))).toBe('Comer fora');
+    expect(filtroEmPalavras(pedido())).toBeNull();
+    expect(agregarConsulta([], pedido({ grupo: 'Lazer' }))).toMatchObject({ oQue: 'gastos', filtro: 'Lazer' });
+  });
 });

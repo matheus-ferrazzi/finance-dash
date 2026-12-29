@@ -6,6 +6,7 @@ import {
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
+import { saldoVelho } from './idadeDoSaldo';
 import { estadoMeta, fixosQueFaltam, metaDaMedia, previstoFimGastos, ritmoLivre, type EstadoMeta } from './metaMes';
 import { CARTAO_SEM_FATURA, CASA_CATS, DIVIDA_ANTIGA, FIXO_META, GASTO_META, PARCELA, SEM_ESPELHO, SO_ESPELHO_REAL, VALOR_GASTO } from './recorteGasto';
 export { CASA_CATS } from './recorteGasto';
@@ -370,6 +371,15 @@ export async function getSyncStatus(): Promise<SyncStatus> {
   }));
   const oldestH = conns.length ? Math.max(...conns.map((c) => c.horas)) : 0;
   return { oldestH, conns };
+}
+
+/** 29/12: "Banco (Pessoa) de 27/12" quando uma conta corrente que entra no saldo está há mais de 24 h sem atualizar. */
+export async function getSaldoVelho(): Promise<string | null> {
+  const [{ conns }, contas] = await Promise.all([
+    getSyncStatus(),
+    q<any>(`SELECT DISTINCT banco, responsavel FROM financas_saldos WHERE COALESCE(tipo, 'CHECKING_ACCOUNT') = 'CHECKING_ACCOUNT'`),
+  ]);
+  return saldoVelho(conns.filter((c) => contas.some((x) => x.banco === c.banco && x.responsavel === c.responsavel)));
 }
 
 /**

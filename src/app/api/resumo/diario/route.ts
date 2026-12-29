@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { contaDaPrevisao, diasNoMes, getContasDoMes, getDadosAvisos, getFaturas, getGastoLivrePorDia, getMaioresGastos, getMetaMes, getPrevisaoResumo } from '@/lib/queries';
+import { contaDaPrevisao, diasNoMes, getContasDoMes, getDadosAvisos, getFaturas, getGastoLivrePorDia, getMaioresGastos, getMetaMes, getPrevisaoResumo, getSaldoVelho } from '@/lib/queries';
 import { avisosDoDia } from '@/lib/avisos';
 import { currentDateSP } from '@/lib/format';
 import { limiteDoDia } from '@/lib/limiteDoDia';
@@ -13,11 +13,12 @@ export async function GET() {
   const hoje = currentDateSP();
   const mes = hoje.slice(0, 7);
   const dia = Number(hoje.slice(8, 10));
-  const [p, contas, porDia, faturas, dadosAvisos, meta] = await Promise.all([
+  const [p, contas, porDia, faturas, dadosAvisos, meta, velho] = await Promise.all([
     getPrevisaoResumo('casal'), getContasDoMes('casal', mes), getGastoLivrePorDia('casal', hoje), getFaturas('casal', hoje),
     // Onda 2: aviso nunca derruba o diário
     getDadosAvisos(hoje).catch((e) => { console.error('avisos do diário falharam', e); return null; }),
     getMetaMes(hoje).catch((e) => { console.error('meta do mês falhou', e); return null; }),
+    getSaldoVelho().catch((e) => { console.error('idade do saldo falhou', e); return null; }),
   ]);
   // 29/12: na segunda, os gastos da semana que passou que o banco mandou sem dizer o que foi
   const s = semanaAnterior(hoje);
@@ -36,7 +37,7 @@ export async function GET() {
     // 27/10: guardada com a mensagem enviada — o Zeca explica o diário com os números daquela hora
     conta: contaDaPrevisao(p, meta),
     // auditoria 11/11: os avisos de cartão (fatura com saldo em aberto, limite) saem das faturas já lidas aqui
-    hoje,
+    hoje, saldoVelho: velho,
     avisos: [...avisosDoDia({
       ...(dadosAvisos ?? { saldos: [], encargos: [], orcamento: [], foraDoPadrao: [] }), hoje,
       caixa: { saldo: p.saldoHoje, aReceber: p.receitasAReceber.map((x) => ({ dia: x.diaTipico, valor: x.valor })) },

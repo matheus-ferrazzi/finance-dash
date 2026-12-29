@@ -21,6 +21,8 @@ export interface ResumoDiario {
   serie?: { dia: number; acumulado: number }[]; cabeNoMes?: number; diasNoMes?: number;
   /** Onda 2: avisos por exceção (cheque especial, juros, orçamento, fora do padrão) */
   avisos?: Aviso[];
+  /** 29/12: "Banco (Pessoa) de 27/12" quando uma conta do saldo está há mais de 24 h sem atualizar */
+  saldoVelho?: string | null;
 }
 export interface ResumoSemanal {
   semana: { inicio: string; fim: string }; total: number; mediaTotal: number;
@@ -78,6 +80,9 @@ const limiteDe = (r: ResumoDiario): LimiteDoDia => r.limite ?? {
  * 29/12: uma ideia só — quanto dá pra gastar hoje. Os avisos saem em mensagens próprias (montarAviso), a conta de amanhã
  * vai às 17h (montarVence) e o "pela média dos outros meses" saiu: eram três números diferentes para a mesma pergunta.
  */
+/** 29/12: de quando é o saldo, quando o banco está atrasado. */
+const linhaSaldoVelho = (v?: string | null) => (!v ? null : v.includes(', que nunca') ? `O saldo do ${v.replace(', que', '')}.` : `O saldo do ${v.replace(/ de (\S+)$/, ' é de $1')}.`);
+
 export function montarDiario(r: ResumoDiario, link: string): string {
   const x = limiteDe(r), pelaMeta = x.limitadoPor === 'meta';
   const topo = x.valor < 0.01
@@ -90,6 +95,7 @@ export function montarDiario(r: ResumoDiario, link: string): string {
     x.ritmo >= 0.01 ? `O ritmo está em ${brl(x.ritmo)} por dia, ${x.acima ? 'acima' : 'dentro'} do que cabe.` : null,
     hoje.length === 1 ? `🧾 Vence hoje: ${hoje[0].nome}, ${brl(total)}`
       : hoje.length ? `🧾 Vencem hoje: ${nomes(hoje.map((c) => c.nome))}, ${brl(total)} no total` : null,
+    linhaSaldoVelho(r.saldoVelho),
     `👉 ${link}`,
   ]);
 }
@@ -139,7 +145,7 @@ function textoAviso(a: Aviso): Bloco[] {
  * 29/12: um aviso por mensagem — o mais grave que ainda não foi dito. O mesmo aviso só volta se o valor mudou ou depois
  * de 3 dias; resolvido, sai da memória. Cada rodada da manhã manda no máximo um.
  */
-export function montarAviso(r: { hoje: string; avisos?: Aviso[] }, anterior: MemoriaAvisos | null, link: string | ((a: Aviso) => string)): { texto: string | null; estado: MemoriaAvisos } {
+export function montarAviso(r: { hoje: string; avisos?: Aviso[]; saldoVelho?: string | null }, anterior: MemoriaAvisos | null, link: string | ((a: Aviso) => string)): { texto: string | null; estado: MemoriaAvisos } {
   const dias = (de: string) => Math.round((Date.parse(`${r.hoje}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86400000);
   const atuais = [...(r.avisos ?? [])].sort((a, b) => GRAVIDADE.indexOf(a.tipo) - GRAVIDADE.indexOf(b.tipo));
   const chaves = new Set(atuais.map((a) => chaveDoAviso(a).chave));
@@ -150,11 +156,11 @@ export function montarAviso(r: { hoje: string; avisos?: Aviso[] }, anterior: Mem
   });
   if (!novo) return { texto: null, estado: { avisos: mem } };
   const { chave, valor, fixo } = chaveDoAviso(novo);
-  return { texto: emBlocos([...textoAviso(novo), `👉 ${typeof link === 'function' ? link(novo) : link}`]), estado: { avisos: { ...mem, [chave]: { valor, em: r.hoje, ...(fixo ? { fixo } : {}) } } } };
+  return { texto: emBlocos([...textoAviso(novo), novo.tipo === 'negativo' || novo.tipo === 'fatura_nao_cabe' ? linhaSaldoVelho(r.saldoVelho) : null, `👉 ${typeof link === 'function' ? link(novo) : link}`]), estado: { avisos: { ...mem, [chave]: { valor, em: r.hoje, ...(fixo ? { fixo } : {}) } } } };
 }
 
 /** 29/12: 17h, só quando algo vence no dia seguinte — ainda dá tempo de separar o dinheiro. */
-export function montarVence(r: { contas: { nome: string; valor: number }[]; saldo: number }, link: string): string | null {
+export function montarVence(r: { contas: { nome: string; valor: number }[]; saldo: number; saldoVelho?: string | null }, link: string): string | null {
   if (!r.contas.length) return null;
   const total = r.contas.reduce((s, c) => s + c.valor, 0), falta = total - r.saldo;
   const assunto = r.contas.length === 1 ? `Amanhã vence ${r.contas[0].nome}` : `Amanhã vencem ${r.contas.length} contas`;
@@ -162,6 +168,7 @@ export function montarVence(r: { contas: { nome: string; valor: number }[]; sald
     `${falta > 0.005 ? '🔴' : '🧾'} *${assunto}* · ${brl(total)}`,
     r.contas.length > 1 ? nomes(r.contas.map((c) => c.nome), 3) : null,
     falta > 0.005 ? `Nas contas tem ${brl(r.saldo)}: faltam ${brl(falta)}.` : null,
+    linhaSaldoVelho(r.saldoVelho),
     `👉 ${link}`,
   ]);
 }

@@ -36,9 +36,15 @@ describe('avisos do dia — cartões', () => {
   it('fatura paga em parte e ainda não vencida: avisa quanto falta e o dia', () => {
     expect(com('2041-03-05', {})).toEqual([{ tipo: 'fatura_parcial', banco: 'B1', responsavel: 'Ariane', total: 900, pago: 400, falta: 500, vencimento: '2041-03-08', venceu: false }]);
   });
-  it('fatura vencida há poucos dias com saldo em aberto (mesmo sem pagamento nenhum) avisa; há mais de 5 dias, não', () => {
+  it('fatura vencida há poucos dias com saldo em aberto (mesmo sem pagamento nenhum) avisa todo dia', () => {
     expect(com('2041-03-10', { pago: 0 })).toMatchObject([{ tipo: 'fatura_parcial', falta: 900, venceu: true }]);
+  });
+  it('vencida há mais de 5 dias e ainda em aberto: lembra na segunda-feira, até ser paga ou parcelada', () => {
+    // 29/12: o aviso sumia no 6º dia com a fatura ainda aberta
     expect(com('2041-03-14', { pago: 0 })).toEqual([]);
+    expect(com('2041-03-18', { pago: 0 })).toMatchObject([{ tipo: 'fatura_parcial', falta: 900, venceu: true }]);
+    expect(com('2041-03-25', {})).toMatchObject([{ tipo: 'fatura_parcial', falta: 500, venceu: true }]);
+    expect(com('2041-03-18', { pago: 900 }, { parcelado: 500 })).toEqual([]);
   });
   it('não avisa: paga inteira, já parcelada pelo banco, sem pagamento antes do vencimento, ou vencendo só daqui a mais de 10 dias', () => {
     expect(com('2041-03-05', { pago: 900 }, { parcelado: 500 }, { pago: 0 }, { vencimento: '2041-03-20' })).toEqual([]);

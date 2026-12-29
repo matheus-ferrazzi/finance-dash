@@ -40,7 +40,7 @@ export interface DadosAvisos {
 const DIAS_NAO_CABE = 7; // a fatura fecha cerca de uma semana antes de vencer
 
 const DIAS_ANTES = 10; // janela do aviso de fatura: do pagamento parcial até o vencimento
-const DIAS_DEPOIS = 5; // e uns dias depois dele, enquanto o banco ainda não parcelou
+const DIAS_DEPOIS = 5; // todo dia logo depois dele; 29/12: a partir daí, toda segunda enquanto seguir em aberto (antes o aviso sumia)
 const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86400000);
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -66,7 +66,7 @@ export function avisosDoDia(d: DadosAvisos): Aviso[] {
       const ate = diasEntre(d.hoje, c.vencimento); // negativo = já venceu
       const venceu = ate < 0;
       // antes do vencimento só avisa se já houve pagamento (a fatura inteira a vencer é uma conta do dia, não aviso)
-      if (falta > 0.01 && c.parcelado <= 0 && ate <= DIAS_ANTES && ate >= -DIAS_DEPOIS && (venceu || c.pago > 0.01)) {
+      if (falta > 0.01 && c.parcelado <= 0 && ate <= DIAS_ANTES && (ate >= -DIAS_DEPOIS || segunda) && (venceu || c.pago > 0.01)) {
         out.push({ tipo: 'fatura_parcial', banco: c.banco, responsavel: c.responsavel, total: c.total, pago: c.pago, falta, vencimento: c.vencimento, venceu });
       }
       // estado que dura semanas: uma vez por semana, não todo dia

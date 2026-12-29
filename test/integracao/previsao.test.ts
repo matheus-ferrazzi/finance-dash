@@ -541,6 +541,20 @@ describe.skipIf(!url)('getProjecaoBase com hoje no passado (integração)', () =
     expect((await queries.getFaturas('Matheus', '2047-10-13')).find((f) => f.id === 'n4-dois')!.ultima).toMatchObject({ pago: 500, situacao: 'paga' });
   });
 
+  it('29/12: pagamento que saiu da conta e o cartão ainda não registrou já conta na fatura', async () => {
+    await pool.query(`INSERT INTO financas_faturas (id_conta, banco, responsavel, limite_total, limite_disponivel, valor_fatura_atual, data_vencimento) VALUES
+      ('et-st', 'Santander', 'Matheus', 600, 190, 410, '2047-03-04')`);
+    await pool.query(`INSERT INTO financas_faturas_historico (id, account_id, vencimento, total) VALUES ('et-h1', 'et-st', '2047-03-04', 150)`);
+    await pool.query(`INSERT INTO financas_lancamentos (id_transacao, data_lancamento, valor, descricao, categoria, forma_pagamento, banco, responsavel, classe, tipo_movimento, criado_em) VALUES
+      ('et-1', '2047-03-04', 160, 'Pagamento de Pix QR Code BANCO SANTANDER (BRASIL) S.A.', 'Transfer - PIX', 'Débito', 'Itaú', 'Matheus', 'pagamento_fatura', 'Saída', '2047-03-04')`);
+    const et = async (hoje: string) => (await queries.getFaturas('casal', hoje)).find((f) => f.id === 'et-st')!.ultima;
+    expect(await et('2047-03-05')).toMatchObject({ pago: 160, situacao: 'paga', falta: 0 });
+    // o cartão registrou: conta uma vez só
+    await pool.query(`INSERT INTO financas_lancamentos (id_transacao, data_lancamento, valor, descricao, categoria, forma_pagamento, banco, responsavel, classe, tipo_movimento, criado_em, account_id) VALUES
+      ('et-2', '2047-03-04', 160, 'PAGAMENTO DE FATURA', 'Credit card payment', 'Crédito', 'Santander', 'Matheus', 'pagamento_fatura', 'Entrada', '2047-03-06', 'et-st')`);
+    expect(await et('2047-03-06')).toMatchObject({ pago: 160 });
+  });
+
   it('N9: compromissos parcelados separam os planos da mesma dívida; parcela atual vem do campo', async () => {
     await pool.query(`INSERT INTO financas_lancamentos (id_transacao, data_lancamento, valor, descricao, categoria, forma_pagamento, banco, responsavel, classe, tipo_movimento, criado_em, parcela_numero, parcela_total) VALUES
       ('n9-1', '2048-11-07', 800.5, 'Renegociação de pendências n9', 'Loans and financing', 'Crédito', 'N9', 'Matheus', 'despesa', 'Saída', '2026-10-05', 2, 3),
@@ -596,6 +610,7 @@ describe.skipIf(!url)('getProjecaoBase com hoje no passado (integração)', () =
       pool.query(`INSERT INTO financas_lancamentos (id_transacao, data_lancamento, valor, descricao, categoria, forma_pagamento, banco, responsavel, classe, tipo_movimento, criado_em)
         VALUES ($1, $2::date, $3, $4, $5, $6, 'AV', 'Matheus', $7, 'Saída', $2::date)`, [id, data, valor, descricao, categoria, forma, classe]);
     await ins('av-1', '2052-05-14', 6.5, 'JUROS DE MORA', 'Late payment and overdraft costs', 'Crédito');
+    await ins('av-9', '2052-05-14', 333, 'Saldo em atraso', 'Late payment and overdraft costs', 'Crédito'); // saldo rolado não é juros
     await ins('av-2', '2052-05-01', 9.99, 'JUROS DE MORA', 'Late payment and overdraft costs', 'Crédito'); // velho: fora
     await ins('av-3', '2052-05-13', 400, 'IFD*X', 'Food delivery');
     await ins('av-4', '2052-05-15', 100, 'IFD*Y', 'Food delivery');

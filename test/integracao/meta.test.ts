@@ -54,6 +54,9 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
         g('t19', '2032-04-08', 100, 'Débito', 'SEGURO', { categoria: 'Insurance' }),
         g('t20', '2032-03-06', 575, 'Débito', 'CONSORCIO', { categoria: 'Consortium' }),
         g('t21', '2032-02-06', 575, 'Débito', 'CONSORCIO', { categoria: 'Consortium' }),
+        // 29/12: a fatura rolada vem em par, "Saldo em atraso" (dívida, fora) e "Crédito de atraso" (tem que ficar fora também)
+        g('t22', '2032-05-10', 333, 'Crédito', 'Saldo em atraso', { categoria: 'Late payment and overdraft costs' }),
+        g('t23', '2032-05-10', 333, 'Crédito', 'Crédito de atraso', { classe: 'estorno', categoria: 'Bank fees' }),
         // parcela que veio só na descrição (sem parcela_total): conta no gasto, fora do ritmo
         g('t17', '2032-05-07', 120, 'Crédito', 'Drogaria Sao Paulo 1/2', { categoria: 'Pharmacy' }),
       ].join(',')}`);

@@ -2,7 +2,7 @@ import { q, qComLimite, qw, writerPool } from './db';
 import type { LinhaBruta, PedidoConsulta } from './consulta';
 import { currentMonthSP, escaparLike, normalizeMes, mesLongo, mesLabel, currentDateSP } from './format';
 import {
-  agruparDividas, chaveDivida, ehAtraso, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso,
+  agruparDividas, chaveDivida, ehAtraso, ehEncargo, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso,
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
@@ -17,7 +17,7 @@ import { estimarDebito, REGRA_DEBITO, type MesDebito, type RegraDebito } from '.
 import { componentesPrevistos, type Componentes } from './backtest';
 import { calibrarValidada, doRegime, faixaMes, faixaMesCorrente, type Calibracao } from './faixa';
 import { saiDoVermelho } from './decisoes';
-import { situacaoFatura, type UltimaFatura } from './faturas';
+import { pagamentosEmTransito, situacaoFatura, type UltimaFatura } from './faturas';
 import { creditoPorVencimentoDe, ESTORNO_ABATE_FATURA, mediaMensalPorCategoria, sqlCiclosCartao, sqlMovimentosRenegociacao, sqlParcelasCompraPorMes, sqlSaldoAnterior } from './faturaPrevista';
 import { detectarRenegociacoes, doPlano, moverParcelasEncerradas, type MovReneg } from './renegociacao';
 import { periodoDaSemana } from './periodos';
@@ -235,6 +235,7 @@ export interface Fatura {
  * Cartões com a última fatura fechada (N4, auditoria 13/10). Uma função para tela, home, bot e lembrete:
  * pago = pagamentos que o próprio cartão registrou desde 10 dias antes do vencimento (19/10: cada linha conta —
  * a cópia do Nubank sai na ingestão desde o #42); parcelado = "Crédito de parcelamento" na mesma janela.
+ * 29/12: mais o que já saiu da conta e o cartão ainda não registrou (pagamentosEmTransito).
  */
 export async function getFaturas(resp: Resp, hoje: string = currentDateSP()): Promise<Fatura[]> {
   const r = rf(resp, 2);
@@ -258,8 +259,21 @@ export async function getFaturas(resp: Resp, hoje: string = currentDateSP()): Pr
       ORDER BY h.vencimento NULLS LAST, f.banco`,
     [hoje, ...r.p],
   );
+  // todos os cartões e pagamentos, sem o filtro de pessoa: quem paga nem sempre é o dono do cartão
+  const [cartoes, movs] = await Promise.all([
+    q<any>(`SELECT id_conta AS id, COALESCE(banco,'—') AS banco, responsavel FROM financas_faturas f
+             WHERE NOT EXISTS (SELECT 1 FROM pluggy_contas c WHERE c.account_id = f.id_conta AND NOT c.ativo)`),
+    q<any>(`SELECT forma_pagamento AS forma, COALESCE(banco,'—') AS banco, responsavel, COALESCE(descricao,'') AS descricao,
+                   valor::float8 AS valor, to_char(data_lancamento,'YYYY-MM-DD') AS data
+              FROM financas_lancamentos
+             WHERE classe = 'pagamento_fatura' AND data_lancamento > $1::date - 7 AND data_lancamento <= $1::date
+               AND ((forma_pagamento = 'Débito' AND tipo_movimento = 'Saída' AND ${SEM_ESPELHO})
+                 OR (forma_pagamento = 'Crédito' AND tipo_movimento = 'Entrada'))`, [hoje]),
+  ]);
+  const emTransito = pagamentosEmTransito(cartoes, movs.filter((m) => m.forma === 'Débito'), movs.filter((m) => m.forma === 'Crédito'), hoje);
   return rows.map((x) => {
-    const base = { total: Math.round(Number(x.total) * 100) / 100, pago: Number(x.pago), parcelado: Number(x.parcelado), vencimento: x.venc };
+    const chegando = x.venc ? (emTransito.get(x.id) ?? []).filter((p) => p.data >= addDays(x.venc, -10)).reduce((s, p) => s + p.valor, 0) : 0;
+    const base = { total: Math.round(Number(x.total) * 100) / 100, pago: Math.round((Number(x.pago) + chegando) * 100) / 100, parcelado: Number(x.parcelado), vencimento: x.venc };
     return {
       id: x.id, banco: x.banco, responsavel: x.responsavel,
       usado: Number(x.usado), limite: Number(x.limite), disponivel: Number(x.disponivel), fechamento: x.fechamento,
@@ -2333,7 +2347,7 @@ export async function getDadosAvisos(hoje: string = currentDateSP()): Promise<Da
   ]);
   return {
     saldos: saldos.map((x) => ({ banco: x.banco, responsavel: x.responsavel, saldo: Number(x.saldo) })),
-    encargos: cand.filter((x) => ehAtraso(x.descricao ?? '', x.categoria)).map((x) => ({ banco: x.banco, responsavel: x.responsavel, valor: Number(x.valor) })),
+    encargos: cand.filter((x) => ehEncargo(x.descricao ?? '', x.categoria)).map((x) => ({ banco: x.banco, responsavel: x.responsavel, valor: Number(x.valor) })),
     orcamento: orc.map((x) => ({ item: x.item, emoji: x.emoji, teto: Number(x.teto), ateAnteontem: Number(x.ate_anteontem), ateOntem: Number(x.ate_ontem) })),
     foraDoPadrao: fora.map((x) => ({ descricao: nomeSemDocumento(x.descricao) ?? 'compra', valor: Number(x.valor), categoria: x.categoria, mediana: Number(x.mediana) })),
   };

@@ -26,7 +26,9 @@ export const CASA_CATS = ['Housing', 'Electricity', 'Water', 'Telecommunications
  * fatura, encargos de atraso: é gasto já contado quando aconteceu). Estorno de compra abate (valor negativo); o
  * estorno financeiro ("Crédito de parcelamento", antecipação, renegociação) fica fora.
  */
-export const PALAVRAS_ESTORNO_FINANCEIRO = ['PARCELAMENTO', 'ANTECIPA', 'RENEG', 'REVERSAO', 'DESAGIO', 'CESSAO', 'RESGATE', 'FATURA', 'NUFINANCEIRA'];
+// 29/12: "Crédito de atraso" é o par do "Saldo em atraso" (fatura rolada, já fora pela dívida antiga); abatendo sozinho,
+// a meta ficava abaixo do gasto real
+export const PALAVRAS_ESTORNO_FINANCEIRO = ['CREDITO DE ATRASO', 'PARCELAMENTO', 'ANTECIPA', 'RENEG', 'REVERSAO', 'DESAGIO', 'CESSAO', 'RESGATE', 'FATURA', 'NUFINANCEIRA'];
 // auditoria 17/10 (N1): casa e dívida pela categoria EFETIVA — o "Encerramento de dívida" do Nubank chega como
 // Transfers e só a regra do painel o faz dívida; pela crua, ele entrava como gasto
 export const CAT_EF = 'categoria_efetiva(descricao, categoria, contraparte_doc)';

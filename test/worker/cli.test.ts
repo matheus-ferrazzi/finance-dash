@@ -28,6 +28,19 @@ describe('AGENDA', () => {
     // 14/11: 'tesouro' saiu (o Inter voltou pela segunda conta da Pluggy)
     expect(new Set(AGENDA.map(([, t]) => t))).toEqual(new Set(['transacoes', 'faturas', 'investimentos', 'saldos', 'itens']));
   });
+  it('as quatro ingestões rodam de manhã e terminam antes do diário das 8h', async () => {
+    // 29/12: Santander, Neon e Nubank passaram a sincronizar depois das 22h05; o diário saía com o saldo da véspera
+    const { AGENDA_NOTIF } = await import('../../src/worker/cli');
+    const diario = AGENDA_NOTIF.find(([, b]) => b === 'diario')![0].split(' ');
+    const minDiario = Number(diario[1]) * 60 + Number(diario[0]);
+    for (const t of ['transacoes', 'faturas', 'investimentos', 'saldos']) {
+      const [min, horas] = AGENDA.find(([, x]) => x === t)![0].split(' ');
+      const deManha = horas.split(',').map((h) => Number(h) * 60 + Number(min)).filter((m) => m < minDiario);
+      expect(deManha.length, t).toBe(1);
+      expect(minDiario - deManha[0], t).toBeGreaterThanOrEqual(20);
+      expect(minDiario - deManha[0], t).toBeLessThanOrEqual(60);
+    }
+  });
   it('lê o estado das conexões pouco antes do aviso técnico das 12h30', async () => {
     // 15/11: o Inter atualiza na Pluggy às 00h36; com `itens` só das 14h às 22h, o técnico das 12h30 lia o estado
     // das 22h09 da véspera e dizia "sem atualizar há 36 h" com a conexão em dia

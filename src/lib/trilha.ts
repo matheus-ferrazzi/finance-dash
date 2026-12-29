@@ -24,6 +24,11 @@ export function ehAtraso(descricao: string, categoria: string | null): boolean {
   return PALAVRAS_ATRASO.some((p) => d.includes(p));
 }
 
+/** 29/12: o custo do atraso (juros, multa, encargos). "Saldo em atraso" é a fatura anterior rolada: principal, não juros. */
+export function ehEncargo(descricao: string, categoria: string | null): boolean {
+  return ehAtraso(descricao, categoria) && !semAcento(descricao).includes('SALDO EM ATRASO');
+}
+
 /**
  * 17/10: ehDivida || ehAtraso em SQL, das mesmas listas (a meta de gastos tira a dívida antiga no banco). As palavras
  * só têm letra, ponto e espaço: nada que o ILIKE trate como curinga.

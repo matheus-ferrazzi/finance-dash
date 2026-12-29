@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agruparDividas, avaliarTrilha, chaveDivida, ehAtraso, ehDivida, marcaDinheiro, mesesComContaNegativa, partesDoTexto, validarMeta, type DadosTrilha } from '../../src/lib/trilha';
+import { agruparDividas, avaliarTrilha, chaveDivida, ehAtraso, ehDivida, ehEncargo, marcaDinheiro, mesesComContaNegativa, partesDoTexto, validarMeta, type DadosTrilha } from '../../src/lib/trilha';
 
 describe('o que é dívida', () => {
   it('renegociação, parcelamento de fatura, empréstimo e financiamento são dívida', () => {
@@ -276,4 +276,15 @@ it('F4b: marca "é dívida" com o plano vale só para aquele parcelamento', () =
   const l = (data: string, parcelaTotal: number) => ({ descricao: 'LOJA X', categoria: 'Shopping', banco: 'B', forma: 'Crédito', data, valor: 50, parcelaTotal });
   const r = agruparDividas([l('2026-11-05', 3), l('2026-12-05', 3), l('2026-11-07', 5)], '2026-10-15', { nao: new Set(), sim: new Set(['loja x|B#3']) });
   expect(r.map((d) => [d.plano, d.restantes])).toEqual([[3, 2]]);
+});
+
+// 29/12: "Saldo em atraso" é a fatura anterior rolada (o principal), não juros; o diário o anunciava como juros de atraso
+describe('ehEncargo: só o custo do atraso, não o saldo rolado', () => {
+  it('juros, multa e encargos sim; saldo rolado não (mas segue como atraso, fora do consumo)', () => {
+    expect(ehEncargo('JUROS DE MORA', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('Multa de atraso', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('Saldo em atraso', 'Late payment and overdraft costs')).toBe(false);
+    expect(ehAtraso('Saldo em atraso', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('MERCADO', 'Groceries')).toBe(false);
+  });
 });

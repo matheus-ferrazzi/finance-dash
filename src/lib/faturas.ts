@@ -25,6 +25,46 @@ export function situacaoFatura(f: FaturaFechada, hoje: string): { situacao: Situ
   return { situacao: 'atrasada', falta: resto };
 }
 
+export interface DebitoDeFatura { banco: string; responsavel: string; descricao: string; valor: number; data: string }
+export interface PagamentoNoCartao { banco: string; valor: number; data: string }
+
+const DIAS_EM_TRANSITO = 5;
+const somaDia = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+/** O banco do cartão que o débito paga: o citado na descrição ou, no pagamento pelo próprio app, o da conta. */
+function bancoPago(d: DebitoDeFatura): string | null {
+  const t = d.descricao.toLowerCase();
+  if (t.includes('nu pagamentos')) return 'Nubank';
+  if (t.includes('neon pagamen')) return 'Neon';
+  if (t.includes('banco santander')) return 'Santander';
+  return /pagamento de fatura|pagamento cartao credito/.test(t) ? d.banco : null;
+}
+
+/**
+ * 29/12: o pagamento sai da conta num dia e o cartão só o registra um ou dois dias depois; até lá a fatura aparecia
+ * como não paga. Débitos dos últimos 5 dias sem o registro correspondente (mesmo banco e valor) contam no cartão de quem
+ * pagou ou, se essa pessoa não tem cartão no banco, no único cartão dele. Na dúvida (dois cartões de outros), não conta.
+ */
+export function pagamentosEmTransito(
+  cartoes: readonly { id: string; banco: string; responsavel: string }[], debitos: readonly DebitoDeFatura[],
+  registrados: readonly PagamentoNoCartao[], hoje: string,
+): Map<string, { valor: number; data: string }[]> {
+  const out = new Map<string, { valor: number; data: string }[]>();
+  const livres = [...registrados];
+  for (const d of [...debitos].sort((a, b) => a.data.localeCompare(b.data))) {
+    if (d.data > hoje || d.data <= somaDia(hoje, -DIAS_EM_TRANSITO)) continue;
+    const banco = bancoPago(d);
+    if (!banco) continue;
+    const i = livres.findIndex((p) => p.banco === banco && Math.abs(p.valor - d.valor) < 0.005
+      && p.data >= somaDia(d.data, -1) && p.data <= somaDia(d.data, DIAS_EM_TRANSITO));
+    if (i >= 0) { livres.splice(i, 1); continue; }
+    const doBanco = cartoes.filter((c) => c.banco === banco);
+    const c = doBanco.find((x) => x.responsavel === d.responsavel) ?? (doBanco.length === 1 ? doBanco[0] : null);
+    if (c) out.set(c.id, [...(out.get(c.id) ?? []), { valor: d.valor, data: d.data }]);
+  }
+  return out;
+}
+
 /**
  * Auditoria 11/11: o que faltou pagar da última fatura, quando ela já venceu — entra na fatura seguinte (com o
  * "Crédito de parcelamento" do ciclo abatendo, quando o banco parcela). A que ainda vai vencer não conta.

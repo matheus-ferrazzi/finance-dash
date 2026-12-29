@@ -136,6 +136,27 @@ describe('classificação pelo destino (13/11)', () => {
     expect(corrigirCategoria('Internet', 'PIX ENVIADO   BYTEDANCE BRASIL TECNOLOG')).toBe('Shopping');
     expect(corrigirCategoria('Internet', 'PROVEDOR FIBRA LTDA')).toBe('Internet');
   });
+  it('TikTok Shop no cartão vem como "Internet" ou "Digital services": é compra (29/12)', () => {
+    for (const d of ['Tiktok Shop', 'Tiktok Shop *Loja', 'Dl *Tiktok Shop Loja', 'EBN*TIKTOK SH', 'TikTok Shop *Tik BR 1/2'])
+      for (const c of ['Internet', 'Digital services']) expect(corrigirCategoria(c, d), `${c} ${d}`).toBe('Shopping');
+    // categoria específica fica; TikTok que não é a loja, também
+    expect(corrigirCategoria('Clothing', 'EBN    *TikTok Shop')).toBe('Clothing');
+    expect(corrigirCategoria('Digital services', 'TIKTOK ADS')).toBe('Digital services');
+  });
+  it('perfumaria e cosméticos vinham como saúde, bem-estar ou sem categoria: é compra (29/12)', () => {
+    for (const c of ['Wellness', 'Healthcare', 'Outros', 'Services', 'Shopping', null, undefined])
+      for (const d of ['COMPRA CARTAO DEB MC   04/04 LOJA COSMETICOS', 'Pagamento de Pix QR Code LOJA PERFUMARIA LTDA', 'PIX QRS FIKBELLA PE04/04', 'FIKBELLA PERFUM   SAO PAULO', 'LOJA DE COSMÉTICOS'])
+        expect(corrigirCategoria(c, d), `${c} ${d}`).toBe('Shopping');
+  });
+  it('drogaria com "perfumarias" no nome continua farmácia; salão continua bem-estar', () => {
+    expect(corrigirCategoria('Pharmacy', 'Pagamento de Pix QR Code LOJA DROGARIAS E PERFUMARIAS')).toBe('Pharmacy');
+    expect(corrigirCategoria('Pharmacy', 'LOJA PERFUMARIA')).toBe('Pharmacy');
+    expect(corrigirCategoria('Wellness', 'SALAO DE BELEZA E COSMETICOS')).toBe('Wellness');
+  });
+  it('compra sem categoria em perfumaria no cartão segue despesa', () => {
+    const d = 'FIKBELLA PERFUM          SAO PAULO    BR';
+    expect(classificar(corrigirCategoria(null, d), d, true, 'Crédito', 'Ariane')).toBe('despesa');
+  });
   it('delivery: Keeta (em qualquer forma de pagamento) e Zé Delivery', () => {
     expect(corrigirCategoria('Services', 'Transferência enviada|KEETA DELIVERY BRAZIL LTDA')).toBe('Food delivery');
     expect(corrigirCategoria('Eating out', 'Keetabr*Arcos Dourados')).toBe('Food delivery');

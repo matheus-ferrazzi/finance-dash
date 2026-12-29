@@ -39,6 +39,10 @@ export function corrigirCategoria(cat: string | null | undefined, desc: string |
   if (cat === 'Shopping' && /\bposto\b/.test(d)) return 'Gas stations';
   // TikTok Shop: a Pluggy põe "Internet" (a internet de casa vem em Telecommunications)
   if (cat === 'Internet' && d.includes('bytedance')) return 'Shopping';
+  // 29/12: no cartão ela vem como "Tiktok Shop", com "Internet" ou "Digital services" ("EBN*TIKTOK SH", nome cortado)
+  if ((cat === 'Internet' || cat === 'Digital services') && /tik ?tok ?sh/.test(d)) return 'Shopping';
+  // 29/12: a mesma perfumaria vinha como compra, saúde, bem-estar ou sem categoria. Drogaria e salão já saíram acima
+  if ((!cat || ['Outros', 'Services', 'Wellness', 'Healthcare'].includes(cat)) && /perfum|cosm[eé]tic|fikbella/.test(d)) return 'Shopping';
   // compra online paga por PIX: só aparece o intermediário de pagamento, com a categoria vaga "Services".
   // Só troca essa categoria vaga — o mesmo intermediário numa farmácia ou num restaurante fica como o banco mandou
   if (cat === 'Services' && INTERMEDIARIOS.some((p) => d.includes(p))) return 'Shopping';

@@ -4,10 +4,12 @@ import { BOTS, type Bot } from './notificacoes/textos';
 
 /** Horário de São Paulo. Cada tarefa fica alguns minutos depois do horário do workflow que substitui. */
 export const AGENDA: readonly [string, NomeTarefa][] = [
-  ['5 16,22 * * *', 'transacoes'],
-  ['15 16,22 * * *', 'faturas'],
-  ['25 16,22 * * *', 'investimentos'],
-  ['35 16,22 * * *', 'saldos'],
+  // 29/12: também de manhã, antes do diário das 8h — os bancos passaram a sincronizar depois das 22h05 (Santander e Neon,
+  // depois da meia-noite) e o diário saía com o saldo da véspera
+  ['5 7,16,22 * * *', 'transacoes'],
+  ['15 7,16,22 * * *', 'faturas'],
+  ['25 7,16,22 * * *', 'investimentos'],
+  ['35 7,16,22 * * *', 'saldos'],
   // 15/11: também às 12h09, antes do técnico das 12h30 (o Inter atualiza de madrugada e o aviso lia o estado da véspera)
   ['9 12,14-22 * * *', 'itens'],
   // 14/11: 'tesouro' (12h e 23h) saiu; o Inter voltou pela segunda conta da Pluggy

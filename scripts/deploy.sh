@@ -2,7 +2,7 @@
 # Deploy único do painel e do worker (auditoria 13/10/2026; o roadmap pedia "teste antes, conferência depois").
 # Rodar no PC, na raiz do repositório, no Git Bash:
 #   bash scripts/deploy.sh painel|worker|ambos [--migracao 014] [--sem-testes] [--simular]
-# Faz: testes → confere o horário na VPS (fora de 16h–16h40, 22h–22h40 SP e do minuto :09) → empacota (com o
+# Faz: testes → confere o horário na VPS (fora de 7h–7h40, 16h–16h40, 22h–22h40 SP e do minuto :09) → empacota (com o
 # package-lock.json; sem node_modules/.next/.git) → aplica a(s) migração(ões) pedida(s) → backup do fonte e tag
 # da imagem anterior → build → sobe SÓ o container (--no-deps) → confere rotas/logs → imprime como reverter.
 # --simular mostra o que faria e para antes de mexer na VPS.
@@ -40,8 +40,8 @@ etapa "horário na VPS"
 read -r HM MIN <<<"$(ssh "$VPS" 'TZ=America/Sao_Paulo date "+%H:%M %M"')"
 echo "agora em SP: $HM"
 H=${HM%%:*}; M=${MIN#0}
-if { [[ "$H" == "16" || "$H" == "22" ]] && (( M <= 40 )); } || [[ "$MIN" == "09" ]]; then
-  echo "Janela de ingestão (16h–16h40 / 22h–22h40) ou minuto :09: espere e rode de novo."; exit 1
+if { [[ "$H" == "07" || "$H" == "16" || "$H" == "22" ]] && (( M <= 40 )); } || [[ "$MIN" == "09" ]]; then
+  echo "Janela de ingestão (7h–7h40 / 16h–16h40 / 22h–22h40) ou minuto :09: espere e rode de novo."; exit 1
 fi
 
 etapa "pacote"

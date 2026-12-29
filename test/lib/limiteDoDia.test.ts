@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { limiteDoDia } from '../../src/lib/limiteDoDia';
-import { estadoMeta, ritmoLivre } from '../../src/lib/metaMes';
+import { estadoMeta, fixosQueFaltam, ritmoLivre } from '../../src/lib/metaMes';
 import { explicacaoDaConta, type ContaDoMes } from '../../src/lib/previsao';
 
 // 29/12 (decisão do casal): "dá pra gastar" é um número só — o menor entre o dinheiro em conta e a meta.
@@ -39,6 +39,16 @@ describe('meta: o que já está comprometido sai antes de dividir pelos dias', (
   it('o comprometido não muda o gasto, o % nem a situação', () => {
     const { porDia: _a, ...sem } = meta()!, { porDia: _b, ...com } = meta({ comprometido: 400 })!;
     expect(com).toEqual(sem);
+  });
+  // 29/12: "média − o que saiu" dizia que ainda faltava pagar conta que já caiu, só porque veio abaixo da média
+  it('fixo que já caiu tantas vezes quanto no mês passado não falta mais, mesmo abaixo da média', () => {
+    expect(fixosQueFaltam([{ media: 156, pago: 86, vezes: 1, vezesMesPassado: 1 }, { media: 500, pago: 510, vezes: 1, vezesMesPassado: 1 }])).toBe(0);
+  });
+  it('ainda não caiu, ou caiu só um de dois: falta o resto da média', () => {
+    expect(fixosQueFaltam([{ media: 500, pago: 0, vezes: 0, vezesMesPassado: 1 }, { media: 340, pago: 100, vezes: 1, vezesMesPassado: 2 }])).toBe(740);
+  });
+  it('não veio no mês passado: não é esperado neste', () => {
+    expect(fixosQueFaltam([{ media: 60, pago: 0, vezes: 0, vezesMesPassado: 0 }])).toBe(0);
   });
   it('ritmo livre: pelos dias já fechados; no dia 1, o que há', () => {
     expect(ritmoLivre({ livre: 1100, livreHoje: 100, diaHoje: 11 })).toBe(100);

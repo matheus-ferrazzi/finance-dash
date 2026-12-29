@@ -6,7 +6,7 @@ import {
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
-import { estadoMeta, metaDaMedia, previstoFimGastos, ritmoLivre, type EstadoMeta } from './metaMes';
+import { estadoMeta, fixosQueFaltam, metaDaMedia, previstoFimGastos, ritmoLivre, type EstadoMeta } from './metaMes';
 import { CARTAO_SEM_FATURA, CASA_CATS, DIVIDA_ANTIGA, FIXO_META, GASTO_META, PARCELA, SEM_ESPELHO, SO_ESPELHO_REAL, VALOR_GASTO } from './recorteGasto';
 export { CASA_CATS } from './recorteGasto';
 import { categoriaEfetiva, mesmaPessoa, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
@@ -910,6 +910,21 @@ export async function getFixosMediaMes(hoje: string = currentDateSP(), n = 3): P
   return Math.round((Number(r.v) / n) * 100) / 100;
 }
 
+/** 29/12: os travados que ainda faltam no mês (fixosQueFaltam), pela média dos `n` meses fechados e o que já caiu até `hoje`. */
+export async function getFixosFaltam(hoje: string = currentDateSP(), n = 3): Promise<number> {
+  const mes = `${hoje.slice(0, 7)}-01`;
+  const rows = await q<any>(
+    `SELECT categoria, COALESCE(SUM(${VALOR_GASTO}) FILTER (WHERE data_lancamento < $2::date), 0)::float8 AS antes,
+            COALESCE(SUM(${VALOR_GASTO}) FILTER (WHERE data_lancamento >= $2::date), 0)::float8 AS pago,
+            COUNT(*) FILTER (WHERE data_lancamento >= $2::date)::int AS vezes,
+            COUNT(*) FILTER (WHERE data_lancamento >= $3::date AND data_lancamento < $2::date)::int AS vezes_antes
+       FROM financas_lancamentos
+      WHERE ${GASTO_META} AND ${FIXO_META} AND data_lancamento >= $1::date AND data_lancamento <= $4::date GROUP BY 1`,
+    [`${addMonths(hoje.slice(0, 7), -n)}-01`, mes, `${addMonths(hoje.slice(0, 7), -1)}-01`, hoje],
+  );
+  return fixosQueFaltam(rows.map((x) => ({ media: Number(x.antes) / n, pago: Number(x.pago), vezes: x.vezes, vezesMesPassado: x.vezes_antes })));
+}
+
 /** Os `n` meses fechados antes do mês de `hoje`, do mais antigo ao mais recente, no recorte da meta (sem dado = 0). */
 export async function getGastosMesesFechados(hoje: string = currentDateSP(), n = 6): Promise<number[]> {
   const meses = Array.from({ length: n }, (_, i) => addMonths(hoje.slice(0, 7), -(n - i)));
@@ -942,18 +957,19 @@ export async function getOrcamentoMes(hoje: string = currentDateSP()): Promise<{
  */
 export async function getMetaMes(hoje: string = currentDateSP()) {
   const mes = hoje.slice(0, 7), diaHoje = Number(hoje.slice(8, 10));
-  const [meses, g, orcamentoAntigo, fixosMedia, planoMes] = await Promise.all([
-    getGastosMesesFechados(hoje, 6), getGastosMes(hoje), getOrcamentoMes(hoje), getFixosMediaMes(hoje, 3), getPlanoDoMes(hoje),
+  const [meses, g, orcamentoAntigo, fixosMedia, planoMes, fixosFaltam] = await Promise.all([
+   
+    getGastosMesesFechados(hoje, 6), getGastosMes(hoje), getOrcamentoMes(hoje), getFixosMediaMes(hoje, 3), getPlanoDoMes(hoje), getFixosFaltam(hoje, 3),
   ]);
   // 13/11 (plano realista): com plano no mês, a meta é o dia a dia do plano + os travados (consórcio, seguro, imposto,
   // que este recorte também conta), e os "tetos" dos alertas são as metas dos grupos. Sem plano, a regra de antes
   const orcamento = planoMes ? planoMes.grupos.map((x) => ({ item: x.grupo, emoji: x.emoji, teto: x.meta, gasto: x.gasto })) : orcamentoAntigo;
   // 29/12: parcelas já lançadas e travados que faltam saem do "por dia" — seguir o número tem que fechar na meta
-  const comprometido = Math.round((g.parcelasRestantes + Math.max(0, fixosMedia - g.fixosMes)) * 100) / 100;
+  const comprometido = Math.round((g.parcelasRestantes + fixosFaltam) * 100) / 100;
   const estado = estadoMeta({
     meta: planoMes ? Math.round((planoMes.diaADia + fixosMedia) * 100) / 100 : metaDaMedia(meses), gasto: g.gasto,
     previstoFim: previstoFimGastos({
-      gasto: g.gasto, livre: g.livre, livreHoje: g.livreHoje, parcelasRestantes: g.parcelasRestantes, fixosFaltam: fixosMedia - g.fixosMes,
+      gasto: g.gasto, livre: g.livre, livreHoje: g.livreHoje, parcelasRestantes: g.parcelasRestantes, fixosFaltam,
       diaHoje, diasNoMes: diasNoMes(mes),
     }),
     diaHoje, diasNoMes: diasNoMes(mes), comprometido, ritmoDia: ritmoLivre({ livre: g.livre, livreHoje: g.livreHoje, diaHoje }),

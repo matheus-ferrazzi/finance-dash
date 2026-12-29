@@ -44,7 +44,13 @@ describe('diário curto', () => {
   });
   it('não cabe nada: diz isso, sem "dá pra gastar R$ 0,00"', () => {
     const t = montarDiario({ ...dia, limite: { valor: 0, limitadoPor: 'meta', ritmo: 110, acima: true } }, L);
-    expect(linhas(t)[0]).toBe('🔴 *Hoje não cabe gasto novo* · a meta do mês já está toda usada');
+    expect(linhas(t)[0]).toBe('🔴 *Hoje não cabe gasto novo* · a meta do mês já foi usada');
+    // 29/12: ainda resta meta, mas é de parcela e conta fixa que vão cair — dizer "toda usada" seria falso
+    const resta = montarDiario({ ...dia, limite: { valor: 0, limitadoPor: 'meta', ritmo: 110, acima: true }, meta: { estado: { falta: 61 } } } as any, L);
+    expect(linhas(resta)[0]).toBe('🔴 *Hoje não cabe gasto novo* · o que resta da meta já está comprometido');
+  });
+  it('começo do mês, sem ritmo ainda: a linha do ritmo some', () => {
+    expect(linhas(montarDiario({ ...dia, limite: { valor: 60, limitadoPor: 'meta', ritmo: 0, acima: false } }, L))).toHaveLength(2);
   });
   it('não traz mais aviso, "pela média" nem bom dia', () => {
     const t = montarDiario({ ...dia, avisos: [{ tipo: 'negativo', banco: 'B', responsavel: 'X', valor: -10 }] } as any, L);
@@ -151,6 +157,10 @@ describe('semanal (segunda) e trilha (quarta)', () => {
   it('semanal: total contra a média e o grupo que mais subiu', () => {
     const t = montarSemanal(semana as any, L);
     expect(linhas(t)).toEqual(['🔴 *Semana 12% acima da média* · R$ 1.120,00', 'Quem mais subiu: 🍔 Comer fora, R$ 500,00 (média R$ 200,00)', '👉 https://painel/']);
+  });
+  it('semanal: grupo sem gasto nas semanas antes não vira "média R$ 0,00"', () => {
+    const t = montarSemanal({ ...semana, grupos: [{ nome: 'Pet', emoji: '🐾', semana: 300, media: 0 }] } as any, L);
+    expect(linhas(t)[1]).toBe('Quem mais subiu: 🐾 Pet, R$ 300,00 (nada nas 4 semanas antes)');
   });
   it('semanal sem gasto, e sem grupo que subiu', () => {
     expect(linhas(montarSemanal({ ...semana, total: 0 } as any, L))[0]).toBe('🟢 *Semana sem gastos no dia a dia*');

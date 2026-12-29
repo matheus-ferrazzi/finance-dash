@@ -12,6 +12,8 @@ export interface ResumoDiario {
   mesLabel: string; fechaCom: number; diasRestantes: number; ritmoSeguroDia: number; ritmoAtualDia: number;
   /** 29/12: o "dá pra gastar" único (o menor entre a conta e a meta), com o ritmo da mesma base */
   limite?: LimiteDoDia; hoje?: string;
+  /** a meta do mês, para o gráfico e para a frase quando é ela que limita */
+  meta?: { mesLabel: string; estado: EstadoMeta; serie: { dia: number; acumulado: number }[]; diasNoMes: number };
   /** 19/10: o que sobra para o dia a dia até o fim do mês (o "nesse passo fecha em"); painel antigo não manda */
   sobraParaODiaADia?: number;
   contas: { nome: string; valor: number; quando: 'hoje' | 'amanhã' }[];
@@ -79,13 +81,13 @@ const limiteDe = (r: ResumoDiario): LimiteDoDia => r.limite ?? {
 export function montarDiario(r: ResumoDiario, link: string): string {
   const x = limiteDe(r), pelaMeta = x.limitadoPor === 'meta';
   const topo = x.valor < 0.01
-    ? titulo('ruim', 'Hoje não cabe gasto novo', pelaMeta ? 'a meta do mês já está toda usada' : 'o dinheiro em conta já está comprometido')
+    ? titulo('ruim', 'Hoje não cabe gasto novo', pelaMeta ? ((r.meta?.estado.falta ?? 0) > 0 ? 'o que resta da meta já está comprometido' : 'a meta do mês já foi usada') : 'o dinheiro em conta já está comprometido')
     : titulo(x.acima ? 'atencao' : 'bom', `Hoje dá pra gastar ${brl(x.valor)}`, pelaMeta ? 'pela meta do mês' : 'pelo dinheiro em conta');
   const hoje = r.contas.filter((c) => c.quando === 'hoje');
   const total = hoje.reduce((s, c) => s + c.valor, 0);
   return emBlocos([
     topo,
-    `O ritmo está em ${brl(x.ritmo)} por dia, ${x.acima ? 'acima' : 'dentro'} do que cabe.`,
+    x.ritmo >= 0.01 ? `O ritmo está em ${brl(x.ritmo)} por dia, ${x.acima ? 'acima' : 'dentro'} do que cabe.` : null,
     hoje.length === 1 ? `🧾 Vence hoje: ${hoje[0].nome}, ${brl(total)}`
       : hoje.length ? `🧾 Vencem hoje: ${nomes(hoje.map((c) => c.nome))}, ${brl(total)} no total` : null,
     `👉 ${link}`,
@@ -175,7 +177,7 @@ export function montarSemanal(r: ResumoSemanal, link: string): string {
   const subiu = [...(r.todosGrupos ?? r.grupos)].filter((g) => g.semana > g.media).sort((a, b) => (b.semana - b.media) - (a.semana - a.media))[0];
   return emBlocos([
     topo,
-    r.total > 0 && subiu ? `Quem mais subiu: ${subiu.emoji} ${subiu.nome}, ${brl(subiu.semana)} (média ${brl(subiu.media)})` : null,
+    r.total > 0 && subiu ? `Quem mais subiu: ${subiu.emoji} ${subiu.nome}, ${brl(subiu.semana)} (${subiu.media >= 0.01 ? `média ${brl(subiu.media)}` : 'nada nas 4 semanas antes'})` : null,
     `👉 ${link}`,
   ]);
 }

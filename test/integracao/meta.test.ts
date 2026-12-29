@@ -114,4 +114,7 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
   it('travados: média dos meses fechados no recorte da meta', async () => {
     expect(await queries.getFixosMediaMes('2032-05-15', 3)).toBeCloseTo((575 + 575 + 675) / 3, 2);
   });
+  it('29/12: travados que ainda faltam — o consórcio já caiu (não falta, mesmo abaixo da média); o seguro de abril ainda não', async () => {
+    expect(await queries.getFixosFaltam('2032-05-15', 3)).toBeCloseTo(100 / 3, 2);
+  });
 });

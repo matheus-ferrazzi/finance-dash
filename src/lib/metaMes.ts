@@ -58,6 +58,14 @@ export function previstoFimGastos(e: { gasto: number; livre: number; livreHoje?:
 }
 
 /**
+ * 29/12: os travados (consórcio, seguro, imposto, tarifa) que ainda caem no mês, por categoria. Já caiu tantas vezes quanto
+ * no mês passado: não falta nada, mesmo que tenha vindo abaixo da média ("média − o que saiu" inventava um resto a pagar).
+ */
+export function fixosQueFaltam(cs: readonly { media: number; pago: number; vezes: number; vezesMesPassado: number }[]): number {
+  return r2(cs.reduce((s, c) => s + (c.vezes >= c.vezesMesPassado ? 0 : Math.max(0, c.media - c.pago)), 0));
+}
+
+/**
  * Z6 (22/10): pelos dias já fechados — o livre até ontem ÷ dias até ontem (de manhã, hoje ainda não tem gasto
  * lançado e dividir por ele baixava o ritmo); dia 1 ou sem o livre de hoje separado: a conta antiga.
  */

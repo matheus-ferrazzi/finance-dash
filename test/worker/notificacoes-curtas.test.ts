@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarSemanal, montarTetos, montarTrilha, montarVence,
+  montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarResumoMes, montarSemanal, montarTetos, montarTrilha, montarVence,
 } from '../../src/worker/notificacoes/textosD';
 import { estadoMeta } from '../../src/lib/metaMes';
 import type { Aviso } from '../../src/lib/avisos';
+import { GRUPOS_VALIDOS } from '../../src/lib/grupos';
 
 // 29/12 (pedido do Matheus: "muito grandes, muito difícil de entender"): uma ideia por mensagem. Valores inventados.
 const nb = (s: string | null) => (s ?? '').replace(/\u00a0/g, ' ');
@@ -264,5 +265,55 @@ describe('palavras simples', () => {
       alerta(4300, 5000), alerta(3500, 3900, []), alerta(3000, 4500, []), alerta(1000, 2000), alerta(1000, 2000, [tetos[1]]),
     ];
     for (const t of textos) { expect(t).toBeTruthy(); expect(t).not.toMatch(dificeis); curta(t); }
+  });
+});
+
+// 29/12 (pedido da Ariane: "difícil entender todas as informações"): o mês em poucas frases, para quem não lida com número
+describe('resumo do mês em palavras simples', () => {
+  const g = (nome: string, emoji: string, total: number) => ({ nome, emoji, total });
+  const mes = (gasto: number, previstoFim: number, diaHoje = 20) => ({
+    mes: '2026-10', dia: diaHoje, estado: estadoMeta({ meta: 5000, gasto, previstoFim, diaHoje, diasNoMes: 31 }), total: gasto,
+    grupos: [g('Compras', '🛍️', 1200.4), g('Mercado', '🛒', 900), g('Comer fora', '🍔', 700), g('Pet', '🐾', 100)],
+  });
+  it('quase no limite: o que está acontecendo, para onde foi e o que fazer', () => {
+    const t = montarResumoMes(mes(4600, 5400), L);
+    expect(linhas(t)).toEqual([
+      '🟡 *Resumo de outubro: quase no limite*',
+      'Fora as contas da casa e as dívidas, vocês já gastaram R$ 4.600. O combinado é não passar de R$ 5.000.',
+      'O que mais levou dinheiro: 🛍️ compras em lojas, presentes e serviços, R$ 1.200. Depois, mercado.',
+      'Faltam 11 dias para o mês acabar. Até lá, o melhor é comprar só o que não dá para esperar.',
+      '👉 https://painel/',
+    ]);
+    curta(t);
+  });
+  it('dentro, indo rápido demais e passou: título e conselho mudam', () => {
+    expect(linhas(montarResumoMes(mes(2000, 4000), L))[0]).toBe('🟢 *Resumo de outubro: tudo dentro do combinado*');
+    expect(nb(montarResumoMes(mes(2000, 4000), L))).toContain('Se continuar assim, o mês termina dentro do combinado.');
+    expect(linhas(montarResumoMes(mes(3000, 6000), L))[0]).toBe('🟡 *Resumo de outubro: o dinheiro está indo rápido demais*');
+    const passou = montarResumoMes(mes(5300, 6000), L);
+    expect(linhas(passou)[0]).toBe('🔴 *Resumo de outubro: passou do combinado*');
+    expect(nb(passou)).toContain('O combinado era não passar de R$ 5.000.');
+    expect(nb(passou)).toContain('Até lá, o melhor é comprar só o que não dá para esperar.');
+  });
+  it('quase no limite, mas o mês fecha dentro: não manda segurar à toa', () => {
+    expect(nb(montarResumoMes(mes(4600, 4900), L))).toContain('Se continuar assim, o mês termina dentro do combinado.');
+  });
+  it('último dia: sem "até lá"; um grupo só: sem "depois"', () => {
+    const t = montarResumoMes({ ...mes(4600, 5400, 31), grupos: [g('Mercado', '🛒', 4600)] }, L);
+    expect(nb(t)).toContain('Hoje é o último dia do mês.');
+    expect(t).not.toMatch(/Até lá|Depois/);
+  });
+  it('sem meta: resume mesmo assim; começo do mês ou nada gasto: sem mensagem', () => {
+    const t = montarResumoMes({ ...mes(4600, 5400), estado: null }, L);
+    expect(linhas(t)[0]).toBe('📋 *Resumo de outubro*');
+    expect(t).not.toContain('combinado');
+    expect(montarResumoMes({ ...mes(100, 5000), dia: 3 }, L)).toBeNull();
+    expect(montarResumoMes({ ...mes(0, 0), grupos: [] }, L)).toBeNull();
+  });
+  it('todo grupo tem nome do dia a dia, sem palavra difícil nem %', () => {
+    for (const nome of GRUPOS_VALIDOS) {
+      const t = montarResumoMes({ ...mes(4600, 5400), grupos: [g(nome, '•', 500)] }, L)!;
+      expect(t, nome).not.toMatch(/undefined|%|ritmo|teto|meta|previsto|média|digital|classificar/i);
+    }
   });
 });

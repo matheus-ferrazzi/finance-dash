@@ -115,6 +115,7 @@ export function criarFontes(
     trilha: () => painel('/api/resumo/semanal'),
     vence: () => painel('/api/resumo/vence'),
     'mes-novo': () => painel('/api/resumo/mes-novo'),
+    'resumo-mes': () => painel('/api/resumo/mes'),
     tecnico: async () => ({
       saude: await um(SQL_SAUDE, 'saude'),
       backup: await um(SQL_BACKUP, 'st'),

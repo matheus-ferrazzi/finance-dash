@@ -4,7 +4,7 @@ import { emBlocos, linhasBackup, linhasSaude, titulo, type BackupDados, type Blo
 import type { Aviso } from '../../lib/avisos';
 import type { Desafio } from '../../lib/desafio';
 import { ateOLimite, combinadoEmPalavras, faltamDias, hojeEmPalavras, reais, reaisAte } from '../../lib/emPalavras';
-import { mesLabel } from '../../lib/format';
+import { mesLabel, mesLongo } from '../../lib/format';
 import type { LimiteDoDia } from '../../lib/limiteDoDia';
 import { alertasDaMeta, type Alerta, type EstadoMeta, type MemoriaAlertas } from '../../lib/metaMes';
 
@@ -231,6 +231,36 @@ export function montarMeta(r: { mesLabel: string; estado: EstadoMeta | null; [k:
   if (!e) return null;
   const x = combinadoEmPalavras(e, r.mesLabel);
   return emBlocos([titulo(x.tom, x.titulo), x.quanto, x.rumo, `👉 ${link}`]);
+}
+
+/** 29/12: os grupos como se fala em casa (o nome do painel junta coisas que quem lê não adivinha) */
+const COMO_SE_FALA: Record<string, string> = {
+  Casa: 'contas da casa', 'Dívida e seguro': 'consórcio, seguro e impostos', Mercado: 'mercado', 'Comer fora': 'comer fora e delivery',
+  'Lazer e digital': 'lazer, jogos e assinaturas', Saúde: 'farmácia e saúde', Pet: 'os bichos', Transporte: 'transporte',
+  Compras: 'compras em lojas, presentes e serviços', Educação: 'cursos e escola', 'Falta classificar': 'gastos que ainda não sabemos o que foram',
+};
+const DIAS_PARA_RESUMIR = 3;
+
+/**
+ * Quinta, 12h (29/12, pedido da Ariane): o mês em três respostas — quanto já foi, para onde foi e o que fazer. No mesmo
+ * recorte da meta, para o total ser o que a terça e o início do painel mostram. Até o dia 3 não há o que resumir.
+ */
+export function montarResumoMes(
+  r: { mes: string; dia: number; estado: EstadoMeta | null; total: number; grupos: { nome: string; emoji: string; total: number }[] }, link: string,
+): string | null {
+  if (r.dia <= DIAS_PARA_RESUMIR || r.total <= 0) return null;
+  const e = r.estado, nome = `Resumo de ${mesLongo(r.mes).split(' ')[0].toLowerCase()}`;
+  const fala = (g: { nome: string }) => COMO_SE_FALA[g.nome] ?? g.nome.toLowerCase();
+  const [maior, segundo] = [...r.grupos].sort((a, b) => b.total - a.total);
+  const segurar = !!e && (e.situacao === 'estourou' || e.acimaNoRitmo > 0);
+  return emBlocos([
+    !e ? `📋 *${nome}*` : titulo(e.situacao === 'estourou' ? 'ruim' : e.situacao === 'dentro' ? 'bom' : 'atencao', `${nome}: ${
+      { estourou: 'passou do combinado', passou_80: 'quase no limite', ritmo_passa: 'o dinheiro está indo rápido demais', dentro: 'tudo dentro do combinado' }[e.situacao]}`),
+    `Fora as contas da casa e as dívidas, vocês já gastaram ${reais(r.total)}.${e ? ` O combinado ${e.situacao === 'estourou' ? 'era' : 'é'} não passar de ${reais(e.meta)}.` : ''}`,
+    maior ? `O que mais levou dinheiro: ${maior.emoji} ${fala(maior)}, ${reais(maior.total)}.${segundo ? ` Depois, ${fala(segundo)}.` : ''}` : null,
+    !e ? null : `${faltamDias(e.diasRestantes)}${e.diasRestantes <= 0 ? '' : segurar ? ' Até lá, o melhor é comprar só o que não dá para esperar.' : ' Se continuar assim, o mês termina dentro do combinado.'}`,
+    `👉 ${link}`,
+  ]);
 }
 
 const PERTO_DO_TETO = 0.8;

@@ -88,7 +88,7 @@ const LINHAS = 10;
 export const O_QUE: Record<string, string> = { gastos: 'Gastos', dia_a_dia: 'Dia a dia', entradas: 'Entradas', lancamentos: 'Lançamentos' };
 const NOME_MSG: Record<string, string> = {
   diario: 'diário', semanal: 'semanal', mensal: 'mensal', meta: 'meta', 'alerta-meta': 'alerta da meta', gasto: 'gasto grande',
-  aviso: 'aviso', vence: 'vence amanhã', tetos: 'tetos', trilha: 'trilha', 'mes-novo': 'mês novo',
+  aviso: 'aviso', vence: 'vence amanhã', tetos: 'tetos', trilha: 'trilha', 'mes-novo': 'mês novo', 'resumo-mes': 'resumo do mês',
 };
 /** a conta como se escreve aqui: vírgula, × e ÷ */
 const contaPt = (e: string) => e.replace(/\d+(?:\.\d+)?/g, (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 4 })).replace(/\*/g, '×').replace(/\//g, '÷');

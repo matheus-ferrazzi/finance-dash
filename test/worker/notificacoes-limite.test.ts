@@ -9,7 +9,9 @@ const sp = (s: string) => new Date(`${s}:00-03:00`);
 describe('vagas do dia para avisos', () => {
   it('de manhã guarda a do meio-dia (se houver) e a das 17h', () => {
     expect(vagasParaAviso(sp('2026-10-06T08:10'))).toBe(2); // terça: tem a meta às 12h
-    expect(vagasParaAviso(sp('2026-10-08T08:10'))).toBe(3); // quinta: nada às 12h
+    expect(vagasParaAviso(sp('2026-10-08T08:10'))).toBe(2); // quinta: tem o resumo do mês às 12h
+    expect(vagasParaAviso(sp('2026-10-10T08:10'))).toBe(3); // sábado: nada às 12h
+    expect(vagasParaAviso(sp('2026-12-03T08:10'))).toBe(3); // quinta, dia 3: cedo demais para resumir o mês
     expect(vagasParaAviso(sp('2026-06-01T08:10'))).toBe(1); // segunda, dia 1: semanal e mensal
   });
   it('depois do meio-dia guarda só a das 17h; depois das 17h, nenhuma', () => {
@@ -53,10 +55,11 @@ describe('agenda nova', () => {
     expect(de('aviso')).toEqual(['10 8 * * *', '25 8 * * *']);
     expect(de('vence')).toEqual(['0 17 * * *']);
     expect([de('semanal'), de('meta'), de('trilha'), de('tetos')]).toEqual([['0 12 * * 1'], ['0 12 * * 2'], ['0 12 * * 3'], ['0 12 * * 5']]);
+    expect(de('resumo-mes')).toEqual(['0 12 * * 4']);
     expect([de('mensal'), de('mes-novo')]).toEqual([['0 12 1 * *'], ['0 12 2 * *']]);
     for (const [expr, bot] of AGENDA_NOTIF) if (destinoDe(bot) === 'grupo') for (const h of expr.split(' ')[1].split(',')) expect(Number(h)).toBeGreaterThanOrEqual(8);
   });
   it('as novas vão para o grupo e existem na linha de comando', () => {
-    for (const b of ['aviso', 'vence', 'tetos', 'trilha', 'mes-novo'] as Bot[]) { expect(destinoDe(b)).toBe('grupo'); expect(BOTS).toContain(b); }
+    for (const b of ['aviso', 'vence', 'tetos', 'trilha', 'mes-novo', 'resumo-mes'] as Bot[]) { expect(destinoDe(b)).toBe('grupo'); expect(BOTS).toContain(b); }
   });
 });

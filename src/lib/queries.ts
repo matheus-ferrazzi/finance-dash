@@ -910,6 +910,16 @@ export async function getGastosMes(hoje: string = currentDateSP()) {
   };
 }
 
+/** 29/12: o mesmo gasto de getGastosMes (recorte da meta, até `hoje`), por categoria efetiva: os grupos somam o total da meta. */
+export async function getGastosMetaPorCategoria(hoje: string = currentDateSP()): Promise<Map<string, number>> {
+  const rows = await q<any>(
+    `SELECT COALESCE(categoria_efetiva(descricao, categoria, contraparte_doc), 'Outros') AS cat, SUM(${VALOR_GASTO})::float8 AS v FROM financas_lancamentos
+      WHERE ${GASTO_META} AND data_lancamento >= $1::date AND data_lancamento <= $2::date GROUP BY 1`,
+    [`${hoje.slice(0, 7)}-01`, hoje],
+  );
+  return new Map(rows.map((x) => [x.cat as string, Math.round(Number(x.v) * 100) / 100]));
+}
+
 /** Média mensal dos travados (FIXO_META) nos `n` meses fechados antes do mês de `hoje` (mês sem travado conta 0). */
 export async function getFixosMediaMes(hoje: string = currentDateSP(), n = 3): Promise<number> {
   const [r] = await q<any>(

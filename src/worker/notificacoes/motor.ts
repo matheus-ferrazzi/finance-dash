@@ -4,7 +4,7 @@
 import type { Canal } from './canal';
 import { montarBackup, montarFatura, montarGasto, montarRitmo, montarSaude, type Bot } from './textos';
 import {
-  montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarSemanal, montarTecnico, montarTetos, montarTrilha, montarVence,
+  montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarResumoMes, montarSemanal, montarTecnico, montarTetos, montarTrilha, montarVence,
 } from './textosD';
 import { FALTA_CLASSIFICAR } from '../../lib/grupos';
 import { graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoSemanal } from './graficos';
@@ -37,7 +37,7 @@ export function destinoDe(bot: Bot): 'grupo' | 'matheus' | 'telegram' {
   if (bot === 'tecnico') return 'matheus';
   return GRUPO.includes(bot) ? 'grupo' : 'telegram';
 }
-export const GRUPO: readonly Bot[] = ['diario', 'semanal', 'mensal', 'meta', 'alerta-meta', 'gasto', 'aviso', 'vence', 'tetos', 'trilha', 'mes-novo'];
+export const GRUPO: readonly Bot[] = ['diario', 'semanal', 'mensal', 'meta', 'alerta-meta', 'gasto', 'aviso', 'vence', 'tetos', 'trilha', 'mes-novo', 'resumo-mes'];
 
 /** 29/12: até 4 mensagens por dia no grupo; as programadas sempre saem, estes três usam as vagas que sobram */
 const LIMITE_DIA = 4;
@@ -46,7 +46,7 @@ const POR_VAGA: readonly Bot[] = ['aviso', 'alerta-meta', 'gasto'];
 export function vagasParaAviso(agora: Date): number {
   const s = new Date(agora.getTime() - 3 * 3600000); // São Paulo (sem horário de verão)
   const h = s.getUTCHours(), dow = s.getUTCDay(), dia = s.getUTCDate();
-  const meioDia = h < 12 ? Number([1, 2, 3, 5].includes(dow)) + Number(dia === 1 || dia === 2) : 0;
+  const meioDia = h < 12 ? Number([1, 2, 3, 5].includes(dow) || (dow === 4 && dia > 3)) + Number(dia === 1 || dia === 2) : 0;
   return LIMITE_DIA - meioDia - (h < 17 ? 1 : 0);
 }
 export interface Canais { grupo: Canal | null; matheus: Canal | null; telegram: Canal | null }
@@ -79,6 +79,8 @@ function montar(bot: Bot, dados: any, estado: any, painel: string): Montada {
     case 'tetos': return { texto: montarTetos(dados, url('orcamento')), estado: null, svg: seguro(() => graficoOrcamento(dados?.orcamento ?? [])) };
     case 'trilha': return { texto: montarTrilha(dados, url('trilha')), estado: null };
     case 'mes-novo': return { texto: montarMesNovo(dados, url('inicio')), estado: null };
+    // sem gráfico de propósito: uma informação de cada vez; o link abre onde está o mesmo total
+    case 'resumo-mes': return { texto: montarResumoMes(dados, url('inicio')), estado: null };
     case 'tecnico': return { texto: montarTecnico(dados), estado: null };
     case 'ritmo': return { texto: montarRitmo(dados), estado: null };
     // meta de gastos (débito + crédito desde 17/10) — andamento (sem memória) e alertas (memória do mês no estado)

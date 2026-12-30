@@ -102,6 +102,10 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
   it('gastos do mês até hoje: débito + crédito, parcela do mês, menos estorno de compra; fora casa, dívida (efetiva) e espelho', async () => {
     const r = await queries.getGastosMes('2032-05-15');
     expect(r.gasto).toBeCloseTo(100 + 200 + 50 - 40 + 575 + 120, 2);
+    // 29/12: por categoria, no mesmo recorte (o resumo do mês): soma o mesmo total
+    const cats = await queries.getGastosMetaPorCategoria('2032-05-15');
+    expect(Object.fromEntries(cats)).toEqual({ Groceries: 350, Shopping: -40, Consortium: 575, Pharmacy: 120 });
+    expect(Array.from(cats.values()).reduce((s, v) => s + v, 0)).toBeCloseTo(r.gasto, 2);
     // livre = o que vira ritmo por dia: sem parcela (nem a da descrição) e sem travado
     expect(r.livre).toBeCloseTo(100 + 200 - 40, 2);
     expect(r.parcelasRestantes).toBeCloseTo(50, 2);

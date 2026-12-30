@@ -69,7 +69,7 @@ describe('notificações (C2)', () => {
     expect(AGENDA_NOTIF).toEqual([
       // 29/12: mensagens curtas às 8h, 12h e 17h
       ['0 8 * * *', 'diario'], ['10 8 * * *', 'aviso'], ['25 8 * * *', 'aviso'],
-      ['0 12 * * 1', 'semanal'], ['0 12 * * 2', 'meta'], ['0 12 * * 3', 'trilha'], ['0 12 * * 5', 'tetos'],
+      ['0 12 * * 1', 'semanal'], ['0 12 * * 2', 'meta'], ['0 12 * * 3', 'trilha'], ['0 12 * * 4', 'resumo-mes'], ['0 12 * * 5', 'tetos'],
       ['0 12 1 * *', 'mensal'], ['0 12 2 * *', 'mes-novo'], ['0 17 * * *', 'vence'], ['30 12 * * *', 'tecnico'],
       ['50 16 * * *', 'alerta-meta'], ['16 8 * * *', 'alerta-meta'],
       ['45 16,22 * * *', 'gasto']]);

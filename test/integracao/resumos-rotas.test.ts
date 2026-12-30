@@ -73,6 +73,12 @@ describe.skipIf(!url)('rotas /api/resumo/* (integração)', () => {
     expect(n).toHaveProperty('meta');
     expect(Number.isFinite(n.porDia)).toBe(true);
   });
+  it('29/12: resumo do mês: os grupos somam o mesmo total da meta', async () => {
+    const r = await (await (await import('../../src/app/api/resumo/mes/route')).GET()).json();
+    expect(r.mes).toMatch(/^\d{4}-\d{2}$/);
+    expect(Number.isFinite(r.total)).toBe(true);
+    if (r.estado) expect(r.total).toBe(r.estado.gasto);
+  });
 
   it('mensal: fecha o mês anterior, traz investimentos e mês novo, e tira a foto do previsto do mês', async () => {
     const { GET } = await import('../../src/app/api/resumo/mensal/route');

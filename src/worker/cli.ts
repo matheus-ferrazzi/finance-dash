@@ -29,6 +29,7 @@ export const AGENDA_NOTIF: readonly [string, Bot][] = [
   ['0 12 * * 1', 'semanal'],
   ['0 12 * * 2', 'meta'],
   ['0 12 * * 3', 'trilha'],
+  ['0 12 * * 4', 'resumo-mes'],
   ['0 12 * * 5', 'tetos'],
   ['0 12 1 * *', 'mensal'],
   ['0 12 2 * *', 'mes-novo'],

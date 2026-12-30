@@ -51,6 +51,8 @@ export interface ResumoMensal {
 }
 export interface DadosTecnico {
   saude: SaudeDados; backup: BackupDados; consentimentos: { banco: string; responsavel: string; dias: number }[];
+  /** 29/12: investimentos que o banco parou de informar, por banco; `dias` desde a última leitura boa */
+  parados?: { banco: string; responsavel: string; nomes: string; valor: number; desde: string; dias: number }[];
   /** E1: saúde do bot de perguntas */
   bot?: { falhas24h: number; modelosSumidos: string[] };
   /** 20/11: saldo pré-pago da Serverspace (a VPS); `dias` = saldo ÷ custo diário; sem leitura, `saldo` nulo e `erro` */
@@ -331,6 +333,11 @@ export function montarTecnico(d: DadosTecnico): string | null {
       ? `🔴 Consentimento do ${c.banco} (${c.responsavel}) na Pluggy venceu`
       : `🟡 Consentimento do ${c.banco} (${c.responsavel}) na Pluggy vence ${c.dias === 0 ? 'hoje' : c.dias === 1 ? 'amanhã' : `em ${c.dias} dias`}`)),
   ];
+  // nos 3 primeiros dias e depois uma vez por semana: só o Matheus resolve, e a conexão pode demorar
+  for (const p of d.parados ?? []) {
+    if (p.dias > 3 && p.dias % 7 !== 0) continue;
+    linhas.push(`🟡 ${p.banco} (${p.responsavel}) parou de informar ${p.nomes} desde ${p.desde}. Mantive o último valor, ${brl(p.valor)}. Se não houve resgate, atualizar a conexão no Meu Pluggy`);
+  }
   if (d.bot?.falhas24h) linhas.push(`🔴 Bot: ${d.bot.falhas24h} pergunta(s) com falha nas últimas 24h`);
   for (const m of d.bot?.modelosSumidos ?? []) linhas.push(`🔴 Bot: modelo ${m} não existe mais na Groq`);
   // 20/11: sem saldo na Serverspace a VPS para (cobrança por hora, pré-paga)

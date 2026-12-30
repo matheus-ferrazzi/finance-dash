@@ -156,6 +156,12 @@ describe('investimentos (S6: substitui o Bot 04)', () => {
     expect(t).toContain(`🔝 CDB X: ${brl(1000)}`);
     expect(t.endsWith('👉 https://p/investimentos')).toBe(true);
   });
+  it('29/12: banco parou de informar: diz quanto e desde quando; sem isso, nenhuma linha', () => {
+    const d = { total: 300, porTipo: [], maiores: [], link: '/investimentos' };
+    expect(formatar('investimentos', { ...d, semInformacao: { total: 100, desde: '2026-10-19' } }, 'https://p'))
+      .toContain(`⚠️ O banco parou de informar ${brl(100)} disso desde 19/10. Este é o último valor que ele passou.`);
+    expect(formatar('investimentos', { ...d, semInformacao: null }, 'https://p')).not.toContain('parou de informar');
+  });
   it('a ferramenta existe e chama a rota', () => {
     expect(NOMES_FERRAMENTAS).toContain('investimentos');
     expect(caminhoDa('investimentos', {}, 'Matheus')).toBe('/api/bot/investimentos');

@@ -5,6 +5,7 @@ import type {
   Conta, Execucao, FaturaAtual, FaturaHistorico, Investimento, Lancamento, Modo, PluggyItem, PluggyTransacao, Saldo,
 } from './tipos';
 import type { NomeTarefa } from './tarefas';
+import type { PosicaoAtiva } from './resgate';
 
 export interface Repo {
   contasAtivas(): Promise<Conta[]>;
@@ -19,6 +20,12 @@ export interface Repo {
   upsertFaturasHistorico(h: readonly FaturaHistorico[]): Promise<void>;
   upsertSaldo(s: Saldo): Promise<void>;
   upsertInvestimento(i: Investimento): Promise<void>;
+  /** 29/12: as posições com valor desta conexão, inclusive as que o banco parou de informar */
+  investimentosAtivos(itemId: string): Promise<PosicaoAtiva[]>;
+  /** 29/12: só o status; valor e data da última leitura boa ficam */
+  marcarInvestimento(id: string, status: string): Promise<void>;
+  /** 29/12: quanto entrou de resgate na conta deste banco desde o dia */
+  creditosDeResgate(banco: string, responsavel: string, desde: string): Promise<number>;
   upsertItem(itemId: string, banco: string, responsavel: string, item: PluggyItem): Promise<void>;
   registrarSync(banco: string, responsavel: string, lastSync: string): Promise<void>;
   registrarExecucao(e: Execucao): Promise<void>;
@@ -198,6 +205,28 @@ export class PgRepo implements Repo {
       [i.id_investimento, i.item_id, i.nome, i.tipo, i.subtipo, i.valor_investido, i.valor_atual, i.lucro_acumulado,
         i.quantidade, i.rentabilidade_anual, i.data_vencimento, i.banco, i.responsavel, i.status, i.atualizado_em],
     );
+  }
+
+  async investimentosAtivos(itemId: string): Promise<PosicaoAtiva[]> {
+    const { rows } = await this.pool.query(
+      `SELECT id_investimento AS id, COALESCE(nome, 'Sem nome') AS nome, valor_atual::float8 AS valor,
+              to_char(atualizado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS visto
+       FROM financas_investimentos
+       WHERE item_id = $1 AND COALESCE(status,'ACTIVE') NOT IN ('CLOSED','TOTAL_WITHDRAWAL','WITHDRAWN') AND COALESCE(valor_atual,0) > 0
+       ORDER BY id_investimento`, [itemId]);
+    return rows;
+  }
+
+  async marcarInvestimento(id: string, status: string) {
+    await this.pool.query('UPDATE financas_investimentos SET status = $2 WHERE id_investimento = $1', [id, status]);
+  }
+
+  async creditosDeResgate(banco: string, responsavel: string, desde: string) {
+    const { rows } = await this.pool.query(
+      `SELECT COALESCE(SUM(valor), 0)::float8 AS v FROM financas_lancamentos
+       WHERE banco = $1 AND responsavel = $2 AND data_lancamento >= $3::date AND tipo_movimento = 'Entrada'
+         AND (categoria = 'Investments' OR descricao ~* '(resgate|tesouro direto)')`, [banco, responsavel, desde]);
+    return Number(rows[0].v);
   }
 
   async upsertItem(itemId: string, banco: string, responsavel: string, it: PluggyItem) {

@@ -287,6 +287,8 @@ export interface Investimento {
   id: string; nome: string; tipo: string; subtipo: string;
   investido: number; atual: number; lucro: number; rent: number;
   banco: string; responsavel: string;
+  /** 29/12: o banco parou de informar este investimento; o valor é o da última leitura, deste dia */
+  desde: string | null;
 }
 export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
   const r = rf(resp, 1);
@@ -294,7 +296,8 @@ export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
     `SELECT id_investimento AS id, COALESCE(nome,'—') AS nome, COALESCE(tipo,'—') AS tipo,
             COALESCE(subtipo,'') AS subtipo, COALESCE(valor_investido,0) AS investido,
             COALESCE(valor_atual,0) AS atual, COALESCE(lucro_acumulado,0) AS lucro,
-            COALESCE(rentabilidade_anual,0) AS rent, COALESCE(banco,'—') AS banco, responsavel
+            COALESCE(rentabilidade_anual,0) AS rent, COALESCE(banco,'—') AS banco, responsavel,
+            CASE WHEN status = 'SEM_INFORMACAO' THEN to_char(atualizado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') END AS desde
      FROM financas_investimentos
      WHERE COALESCE(status,'ACTIVE') NOT IN ('CLOSED','TOTAL_WITHDRAWAL','WITHDRAWN') AND COALESCE(valor_atual,0) > 0${r.sql}
      ORDER BY valor_atual DESC`,
@@ -304,7 +307,7 @@ export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
     const investido = Number(x.investido), atual = Number(x.atual);
     return {
       id: x.id, nome: x.nome, tipo: x.tipo, subtipo: x.subtipo, banco: x.banco, responsavel: x.responsavel,
-      investido, atual, rent: Number(x.rent),
+      investido, atual, rent: Number(x.rent), desde: x.desde ?? null,
       lucro: atual > 0 && investido > 0 ? atual - investido : Number(x.lucro),
     };
   });

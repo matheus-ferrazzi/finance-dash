@@ -1,5 +1,5 @@
 import { soDigitos } from './linha';
-import type { PluggyConta, PluggyFatura, PluggyInvestimento, PluggyItem, PluggyTransacao } from './tipos';
+import type { PluggyConta, PluggyFatura, PluggyInvestimento, PluggyMovInvestimento, PluggyItem, PluggyTransacao } from './tipos';
 
 export class PluggyErro extends Error {
   /** `motivo`: codeDescription + message do corpo da Pluggy (curto) — diz se é consentimento, MFA, item em erro… */
@@ -25,6 +25,7 @@ export interface PluggyApi {
   transacoes(accountId: string, desde: string): Promise<PluggyTransacao[]>;
   faturas(accountId: string): Promise<PluggyFatura[]>;
   investimentos(itemId: string): Promise<PluggyInvestimento[]>;
+  movimentosInvestimento(itemId: string, id: string): Promise<PluggyMovInvestimento[]>;
   item(itemId: string): Promise<PluggyItem>;
   documentoTitular(itemId: string): Promise<string | null>;
 }
@@ -133,6 +134,9 @@ export class PluggyClient implements PluggyApi {
   investimentos(itemId: string) {
     return this.todasPaginas<PluggyInvestimento>(`/investments?itemId=${itemId}`, 100);
   }
+  movimentosInvestimento(_itemId: string, id: string) {
+    return this.todasPaginas<PluggyMovInvestimento>(`/investments/${id}/transactions`, 100);
+  }
   item(itemId: string) {
     return this.req<PluggyItem>('GET', `/items/${itemId}`);
   }
@@ -180,6 +184,7 @@ export class PluggyRoteado implements PluggyApi {
   async faturas(accountId: string) { return (await this.daConta(accountId)).faturas(accountId); }
   contasDoItem(itemId: string) { return this.doItem(itemId).contasDoItem(itemId); }
   investimentos(itemId: string) { return this.doItem(itemId).investimentos(itemId); }
+  movimentosInvestimento(itemId: string, id: string) { return this.doItem(itemId).movimentosInvestimento(itemId, id); }
   item(itemId: string) { return this.doItem(itemId).item(itemId); }
   documentoTitular(itemId: string) { return this.doItem(itemId).documentoTitular(itemId); }
 }

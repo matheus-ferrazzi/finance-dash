@@ -67,6 +67,13 @@ const SQL_BACKUP = `SELECT json_build_object(
   'h_desde_restore', (SELECT ROUND(EXTRACT(EPOCH FROM (NOW()-MAX(restore_em)))/3600,1) FROM financas_backup)
 ) AS st`;
 
+// 29/12: investimento que sumiu sem prova de resgate (o worker manteve o último valor)
+export const SQL_PARADOS = `SELECT banco, responsavel, string_agg(nome, ' e ' ORDER BY valor_atual DESC) AS nomes, SUM(valor_atual)::float8 AS valor,
+         to_char(MIN(dia), 'DD/MM') AS desde, ((now() AT TIME ZONE 'America/Sao_Paulo')::date - MIN(dia))::int AS dias
+  FROM (SELECT banco, responsavel, nome, valor_atual, (atualizado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::date AS dia
+        FROM financas_investimentos WHERE status = 'SEM_INFORMACAO') x
+  GROUP BY banco, responsavel ORDER BY banco, responsavel`;
+
 const SQL_CONSENT = `SELECT banco, responsavel,
          -- D-M3: as duas datas em SP (consent_expires_at::date usava o fuso da sessão, UTC: um dia de erro à noite)
          ((consent_expires_at AT TIME ZONE 'America/Sao_Paulo')::date - (now() AT TIME ZONE 'America/Sao_Paulo')::date)::int AS dias
@@ -120,6 +127,7 @@ export function criarFontes(
       saude: await um(SQL_SAUDE, 'saude'),
       backup: await um(SQL_BACKUP, 'st'),
       consentimentos: (await pool.query(SQL_CONSENT)).rows.map((x) => ({ banco: x.banco, responsavel: x.responsavel, dias: Number(x.dias) })),
+      parados: (await pool.query(SQL_PARADOS)).rows,
       // checar o bot nunca derruba o aviso técnico
       bot: bot ? await bot().catch(() => ({ falhas24h: 0, modelosSumidos: [] })) : undefined,
       servidor: await saldoServidor(),

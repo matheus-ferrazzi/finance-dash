@@ -110,3 +110,18 @@ describe('títulos (19/10)', () => {
       .toBe('🟡 *Aviso técnico* · Consentimento do Neon (Ariane) na Pluggy vence em 5 dias');
   });
 });
+
+// 29/12: o banco parou de devolver um investimento — o valor fica, e o Matheus é avisado (sem repetir todo dia)
+describe('técnico: investimento que o banco parou de informar', () => {
+  const com = (dias: number) => montarTecnico({ saude: saudeOk as any, backup: backupOk as any, consentimentos: [],
+    parados: [{ banco: 'B1', responsavel: 'R', nomes: 'T1 e T2', valor: 100, desde: '19/10', dias }] });
+  it('diz o banco, os nomes, desde quando, o valor mantido e o que fazer', () => {
+    const t = com(1)!;
+    expect(t).toContain('🟡 B1 (R) parou de informar T1 e T2 desde 19/10');
+    expect(t).toContain('Mantive o último valor');
+    expect(t).toContain('Meu Pluggy');
+  });
+  it('avisa nos 3 primeiros dias e depois uma vez por semana', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 13, 14].filter((d) => com(d) !== null)).toEqual([1, 2, 3, 7, 14]);
+  });
+});

@@ -179,6 +179,7 @@ export function formatar(nome: string, d: any, painel: string): string {
       l.push(`💼 Investimentos: *${brl(d.total)}*`);
       for (const t of d.porTipo ?? []) l.push(`• ${t.tipo}: ${brl(t.total)}`);
       for (const m of (d.maiores ?? []).slice(0, 5)) l.push(`🔝 ${m.nome}: ${brl(m.valor)}`);
+      if (d.semInformacao) l.push(`⚠️ O banco parou de informar ${brl(d.semInformacao.total)} disso desde ${d.semInformacao.desde.slice(8, 10)}/${d.semInformacao.desde.slice(5, 7)}. Este é o último valor que ele passou.`);
       break;
     case 'mensagens_do_zeca': {
       // 22/10: reserva quando a explicação do modelo não passa na trava — o título de cada mensagem enviada

@@ -68,6 +68,8 @@ export interface PluggyFatura {
   payments?: unknown[] | null;
 }
 
+/** Movimento de um investimento (compra, venda, imposto). */
+export interface PluggyMovInvestimento { type: string; date: string; amount: number }
 export interface PluggyInvestimento {
   id: string;
   itemId: string;
@@ -82,6 +84,8 @@ export interface PluggyInvestimento {
   amountProfit?: number | null;
   annualRate?: number | null;
   date?: string | null;
+  /** vencimento do título */
+  dueDate?: string | null;
   status?: string | null;
 }
 

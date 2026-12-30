@@ -1,3 +1,4 @@
+import { reais } from '@/lib/emPalavras';
 import { getContasDoMes, getFaturas, getPrevisaoResumo, getRealizado, Resp } from '@/lib/queries';
 import { brl, currentDateSP, mesLabel, normalizeMes } from '@/lib/format';
 import { destaqueDoTopo } from '@/lib/contas';
@@ -32,8 +33,8 @@ export default async function Contas(props: { searchParams: Promise<{ resp?: str
   // o elo para a Previsão: no celular depois da lista, no desktop embaixo da resposta
   const elo = topo.valor === null ? null : (
     <Elo href={linkPara('previsao', { resp })} acao="previsão">
-      Entrou <span className="money">{brl(r.entrou)}</span> · {topo.label.toLowerCase()}{' '}
-      <span className={`money ${topo.valor < 0 ? 'text-despesa' : 'text-accent'}`}>{brl(topo.valor)}</span>
+      Já entraram <span className="money">{brl(r.entrou)}</span>. {topo.label}{' '}
+      <span className={`money ${topo.valor < 0 ? 'text-despesa' : 'text-accent'}`}>{resp === 'casal' ? reais(Math.abs(topo.valor)) : brl(topo.valor)}</span>
     </Elo>
   );
 
@@ -41,9 +42,9 @@ export default async function Contas(props: { searchParams: Promise<{ resp?: str
     // desktop: a resposta e o elo à esquerda, a lista à direita; no celular, um embaixo do outro
     <div className="md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-start md:gap-4">
       <div>
-        <CardResposta pergunta={`Falta pagar em ${mesLabel(mes)}`} valor={r.falta > 0 ? brl(r.falta) : 'Tudo pago'} dinheiro={r.falta > 0}
+        <CardResposta pergunta={`Contas que ainda falta pagar em ${mesLabel(mes)}`} valor={r.falta > 0 ? brl(r.falta) : 'Tudo pago'} dinheiro={r.falta > 0}
           tom={r.falta > 0 ? 'atencao' : 'bom'}
-          apoio={r.itens.length ? `${faltam} conta(s) · ${pagasN} de ${r.itens.length} já pagas` : 'Nenhuma conta cadastrada para este mês'}>
+          apoio={r.itens.length ? faltam ? `Falta${faltam === 1 ? '' : 'm'} ${faltam} conta${faltam === 1 ? '' : 's'}. Já foram pagas ${pagasN} de ${r.itens.length}.` : `As ${r.itens.length} contas do mês já foram pagas.` : 'Nenhuma conta cadastrada para este mês'}>
           {r.itens.length > 0 && (
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
               <div className="h-full rounded-full bg-accent" style={{ width: `${pctPagas}%` }} />

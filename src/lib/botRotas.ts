@@ -1,5 +1,5 @@
 // E1: validação dos parâmetros das rotas /api/bot/* (erro em texto que o modelo entende e corrige).
-import { GRUPOS_VALIDOS } from './grupos';
+import { grupoAtual, GRUPOS_VALIDOS } from './grupos';
 import { lerPessoa, resolverPeriodo } from './periodos';
 import { linkPara } from './links';
 import type { Resp } from './queries';
@@ -46,7 +46,7 @@ export function lerParams(sp: URLSearchParams, hoje: string, campos: Campo[]): {
       if (!p) return { ok: false, erro: 'pessoa inválida: use casal, Matheus ou Ariane' };
       v.pessoa = p;
     } else {
-      const g = sp.get('grupo');
+      const g = sp.get('grupo') ? grupoAtual(sp.get('grupo')!) : null;
       if (g && !GRUPOS_VALIDOS.includes(g)) return { ok: false, erro: `grupo inválido: use ${GRUPOS_VALIDOS.join(', ')}` };
       v.grupo = g || null;
     }

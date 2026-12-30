@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cicloAtual, cicloPedido, proximosVencimentos, cicloQueFechaEm, mesDaUltimaFechada, ordenarPorPedido, situacaoFatura, totalAPagar } from '../../src/lib/faturas';
+import { cicloAtual, cicloPedido, proximosVencimentos, cicloQueFechaEm, mesDaUltimaFechada, ordenarPorPedido, pagamentosEmTransito, situacaoFatura, totalAPagar } from '../../src/lib/faturas';
 
 // auditoria 13/10 (N4): a fatura é a do histórico (a última fechada), não o saldo devedor do cartão
 describe('situação da última fatura fechada', () => {
@@ -108,5 +108,44 @@ describe('próximos vencimentos (Onda 5)', () => {
   it('ciclo em curso sem compra não aparece; nenhum cartão = lista vazia', () => {
     expect(proximosVencimentos([{ banco: 'Neon', responsavel: 'Ariane', fechamento: '2026-09-29', ultima: null, somaCiclo: 0 }], '2026-10-14')).toEqual([]);
     expect(proximosVencimentos([], '2026-10-14')).toEqual([]);
+  });
+});
+
+// 29/12: o pagamento sai da conta num dia e o cartão só o registra um ou dois dias depois; nesse meio-tempo o diário
+// dizia "nada foi pago". Valores inventados
+describe('pagamento em trânsito: saiu da conta e o cartão ainda não registrou', () => {
+  const cartoes = [
+    { id: 'st', banco: 'Santander', responsavel: 'Matheus' }, { id: 'ne', banco: 'Neon', responsavel: 'Ariane' },
+    { id: 'nu-a', banco: 'Nubank', responsavel: 'Ariane' }, { id: 'nu-m', banco: 'Nubank', responsavel: 'Matheus' },
+  ];
+  const deb = (p: object) => ({ banco: 'Itaú', responsavel: 'Matheus', descricao: 'Pagamento de Pix QR Code BANCO SANTANDER (BRASIL) S.A.', valor: 90, data: '2041-03-04', ...p });
+  const reg = (p: object) => ({ banco: 'Santander', valor: 90, data: '2041-03-04', ...p });
+  const total = (m: Map<string, { valor: number }[]>, id: string) => (m.get(id) ?? []).reduce((s, x) => s + x.valor, 0);
+
+  it('vai para o cartão do banco citado na descrição, mesmo pago por outra conta', () => {
+    const m = pagamentosEmTransito(cartoes, [deb({}), deb({ responsavel: 'Matheus', descricao: 'PIX ENVIADO   NEON PAGAMENTOS SA INSTIT', valor: 30 })], [], '2041-03-05');
+    expect([total(m, 'st'), total(m, 'ne'), total(m, 'nu-a'), total(m, 'nu-m')]).toEqual([90, 30, 0, 0]);
+  });
+  it('banco com dois cartões: o de quem pagou', () => {
+    const m = pagamentosEmTransito(cartoes, [deb({ descricao: 'Pagamento de boleto NU PAGAMENTOS SA' })], [], '2041-03-05');
+    expect([total(m, 'nu-a'), total(m, 'nu-m')]).toEqual([0, 90]);
+  });
+  it('débito no próprio banco do cartão ("Pagamento de fatura", "PAGAMENTO CARTAO CREDITO")', () => {
+    const m = pagamentosEmTransito(cartoes, [
+      deb({ banco: 'Nubank', responsavel: 'Ariane', descricao: 'Pagamento de fatura', valor: 40 }),
+      deb({ banco: 'Santander', descricao: 'PAGAMENTO CARTAO CREDITO BCE   05/03 10:00 CARTAO MASTER', valor: 50 }),
+    ], [], '2041-03-05');
+    expect([total(m, 'nu-a'), total(m, 'st')]).toEqual([40, 50]);
+  });
+  it('já registrado no cartão: não conta de novo; dois pagamentos iguais e um registro deixam um em trânsito', () => {
+    expect(total(pagamentosEmTransito(cartoes, [deb({})], [reg({ data: '2041-03-06' })], '2041-03-06'), 'st')).toBe(0);
+    expect(total(pagamentosEmTransito(cartoes, [deb({}), deb({})], [reg({})], '2041-03-05'), 'st')).toBe(90);
+    // registro no outro cartão do mesmo banco também quita (quem pagou não é o dono do cartão)
+    expect(total(pagamentosEmTransito(cartoes, [deb({ descricao: 'NU PAGAMENTOS' })], [reg({ banco: 'Nubank' })], '2041-03-05'), 'nu-m')).toBe(0);
+  });
+  it('mais de 5 dias sem registro, data futura ou banco não reconhecido: não conta', () => {
+    expect(pagamentosEmTransito(cartoes, [deb({})], [], '2041-03-10').size).toBe(0);
+    expect(pagamentosEmTransito(cartoes, [deb({ data: '2041-03-06' })], [], '2041-03-05').size).toBe(0);
+    expect(pagamentosEmTransito(cartoes, [deb({ descricao: 'PAGTO FATURA LOJA QUALQUER' })], [], '2041-03-05').size).toBe(0);
   });
 });

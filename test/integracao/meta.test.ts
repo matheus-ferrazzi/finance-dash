@@ -54,6 +54,9 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
         g('t19', '2032-04-08', 100, 'Débito', 'SEGURO', { categoria: 'Insurance' }),
         g('t20', '2032-03-06', 575, 'Débito', 'CONSORCIO', { categoria: 'Consortium' }),
         g('t21', '2032-02-06', 575, 'Débito', 'CONSORCIO', { categoria: 'Consortium' }),
+        // 29/12: a fatura rolada vem em par, "Saldo em atraso" (dívida, fora) e "Crédito de atraso" (tem que ficar fora também)
+        g('t22', '2032-05-10', 333, 'Crédito', 'Saldo em atraso', { categoria: 'Late payment and overdraft costs' }),
+        g('t23', '2032-05-10', 333, 'Crédito', 'Crédito de atraso', { classe: 'estorno', categoria: 'Bank fees' }),
         // parcela que veio só na descrição (sem parcela_total): conta no gasto, fora do ritmo
         g('t17', '2032-05-07', 120, 'Crédito', 'Drogaria Sao Paulo 1/2', { categoria: 'Pharmacy' }),
       ].join(',')}`);
@@ -99,6 +102,10 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
   it('gastos do mês até hoje: débito + crédito, parcela do mês, menos estorno de compra; fora casa, dívida (efetiva) e espelho', async () => {
     const r = await queries.getGastosMes('2032-05-15');
     expect(r.gasto).toBeCloseTo(100 + 200 + 50 - 40 + 575 + 120, 2);
+    // 29/12: por categoria, no mesmo recorte (o resumo do mês): soma o mesmo total
+    const cats = await queries.getGastosMetaPorCategoria('2032-05-15');
+    expect(Object.fromEntries(cats)).toEqual({ Groceries: 350, Shopping: -40, Consortium: 575, Pharmacy: 120 });
+    expect(Array.from(cats.values()).reduce((s, v) => s + v, 0)).toBeCloseTo(r.gasto, 2);
     // livre = o que vira ritmo por dia: sem parcela (nem a da descrição) e sem travado
     expect(r.livre).toBeCloseTo(100 + 200 - 40, 2);
     expect(r.parcelasRestantes).toBeCloseTo(50, 2);
@@ -110,5 +117,8 @@ describe.skipIf(!url)('meta de gastos (integração)', () => {
   });
   it('travados: média dos meses fechados no recorte da meta', async () => {
     expect(await queries.getFixosMediaMes('2032-05-15', 3)).toBeCloseTo((575 + 575 + 675) / 3, 2);
+  });
+  it('29/12: travados que ainda faltam — o consórcio já caiu (não falta, mesmo abaixo da média); o seguro de abril ainda não', async () => {
+    expect(await queries.getFixosFaltam('2032-05-15', 3)).toBeCloseTo(100 / 3, 2);
   });
 });

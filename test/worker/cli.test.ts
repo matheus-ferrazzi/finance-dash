@@ -28,6 +28,19 @@ describe('AGENDA', () => {
     // 14/11: 'tesouro' saiu (o Inter voltou pela segunda conta da Pluggy)
     expect(new Set(AGENDA.map(([, t]) => t))).toEqual(new Set(['transacoes', 'faturas', 'investimentos', 'saldos', 'itens']));
   });
+  it('as quatro ingestões rodam de manhã e terminam antes do diário das 8h', async () => {
+    // 29/12: Santander, Neon e Nubank passaram a sincronizar depois das 22h05; o diário saía com o saldo da véspera
+    const { AGENDA_NOTIF } = await import('../../src/worker/cli');
+    const diario = AGENDA_NOTIF.find(([, b]) => b === 'diario')![0].split(' ');
+    const minDiario = Number(diario[1]) * 60 + Number(diario[0]);
+    for (const t of ['transacoes', 'faturas', 'investimentos', 'saldos']) {
+      const [min, horas] = AGENDA.find(([, x]) => x === t)![0].split(' ');
+      const deManha = horas.split(',').map((h) => Number(h) * 60 + Number(min)).filter((m) => m < minDiario);
+      expect(deManha.length, t).toBe(1);
+      expect(minDiario - deManha[0], t).toBeGreaterThanOrEqual(20);
+      expect(minDiario - deManha[0], t).toBeLessThanOrEqual(60);
+    }
+  });
   it('lê o estado das conexões pouco antes do aviso técnico das 12h30', async () => {
     // 15/11: o Inter atualiza na Pluggy às 00h36; com `itens` só das 14h às 22h, o técnico das 12h30 lia o estado
     // das 22h09 da véspera e dizia "sem atualizar há 36 h" com a conexão em dia
@@ -54,8 +67,11 @@ describe('notificações (C2)', () => {
     const { AGENDA_NOTIF } = await import('../../src/worker/cli');
     // 17/10: o Telegram saiu (bots 02–12 desligados no n8n); os 5 do C2 em sombra saíram da agenda
     expect(AGENDA_NOTIF).toEqual([
-      ['0 8 * * *', 'diario'], ['0 9 * * 1', 'semanal'], ['0 9 1 * *', 'mensal'], ['30 12 * * *', 'tecnico'],
-      ['0 9 * * 2,5', 'meta'], ['50 16 * * *', 'alerta-meta'], ['5 8 * * *', 'alerta-meta'],
+      // 29/12: mensagens curtas às 8h, 12h e 17h
+      ['0 8 * * *', 'diario'], ['10 8 * * *', 'aviso'], ['25 8 * * *', 'aviso'],
+      ['0 12 * * 1', 'semanal'], ['0 12 * * 2', 'meta'], ['0 12 * * 3', 'trilha'], ['0 12 * * 4', 'resumo-mes'], ['0 12 * * 5', 'tetos'],
+      ['0 12 1 * *', 'mensal'], ['0 12 2 * *', 'mes-novo'], ['0 17 * * *', 'vence'], ['30 12 * * *', 'tecnico'],
+      ['50 16 * * *', 'alerta-meta'], ['16 8 * * *', 'alerta-meta'],
       ['45 16,22 * * *', 'gasto']]);
     expect(lerArgs(['notif-alerta-meta', '--dry-run'])).toEqual({ tarefa: 'notif-alerta-meta', dryRun: true });
     expect(lerArgs(['notif-diario', '--dry-run'])).toEqual({ tarefa: 'notif-diario', dryRun: true });

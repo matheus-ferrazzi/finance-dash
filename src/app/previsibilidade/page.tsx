@@ -2,6 +2,7 @@ import {
   getProjecaoBase, computeProjecao, computeRitmo, fotografarPrevisto, getCalibracaoPara, getCompromissosParcelados, getMesesPassados, Resp,
 } from '@/lib/queries';
 import { linkPara } from '@/lib/links';
+import { reais, sobraOuFalta } from '@/lib/emPalavras';
 import { serieSaida } from '@/lib/saida';
 import { CardResposta } from '../components/CardResposta';
 import { Elo } from '../components/Elo';
@@ -14,6 +15,7 @@ import { detalheMesAtual, detalheMesFuturo, detalheMesPassado, indiceDoMes, linh
 import { ListaMeses } from '../components/ListaMeses';
 import { DetalheMes } from '../components/DetalheMes';
 import { MetaDebito } from '../components/MetaDebito';
+import { Frase } from '../components/Frase';
 import { PrevisibilidadeClient } from '../components/PrevisibilidadeClient';
 
 export const dynamic = 'force-dynamic';
@@ -71,10 +73,10 @@ export default async function Previsibilidade(
     ? projecaoComDebito(base, meta.maxDebito, hoje) : null;
   const pontos = serieSaida(passados.map((m) => ({ mes: m.mes, saldoFim: m.saldoFim })), projecao, comMeta);
   const textoMeta = meta.maxDebito === null
-    ? <>Nem zerando o débito sai do vermelho até {meta.alvoLabel}.</>
+    ? <>Só cortar gasto no débito não basta para sair do vermelho até {meta.alvoLabel}.</>
     : meta.maxDebito >= meta.debitoAtual
-      ? <>No ritmo de hoje (<span className="money">{brl(Math.round(meta.debitoAtual))}</span>/mês no débito) já sai até {meta.alvoLabel}.</>
-      : <>Com até <b className="money text-accent">{brl(meta.maxDebito)}/mês</b> no débito (hoje <span className="money">{brl(Math.round(meta.debitoAtual))}</span>), sai em {meta.alvoLabel}.</>;
+      ? <>Gastando como hoje (uns <span className="money">{reais(meta.debitoAtual)}</span> por mês no débito), já sai até {meta.alvoLabel}.</>
+      : <>Se gastar até <b className="money text-accent">{reais(meta.maxDebito)}</b> por mês no débito, sai em {meta.alvoLabel}. Hoje são uns <span className="money">{reais(meta.debitoAtual)}</span> por mês.</>;
 
   return (
     <div>
@@ -82,28 +84,28 @@ export default async function Previsibilidade(
       <div className="md:grid md:grid-cols-2 md:items-start md:gap-4">
         <div>
           {/* Onda 5: "Quando a gente sai do vermelho, e o que mudar pra isso?" */}
-          <CardResposta pergunta="Saindo do vermelho" dinheiro={false} tom={manchete.tom} valor={manchete.valor}
+          <CardResposta pergunta="Quando a conta sai do vermelho?" dinheiro={false} tom={manchete.tom} valor={manchete.valor}
             apoio={<>
               {textoMeta}
               {projExtras && projecao[1] && (
                 <span className="mt-1 block text-[11px] text-muted">
-                  Contando os extras de sempre (plantão, PIX recebidos: mediana de <span className="money">{brl(extra)}</span>/mês em 6 meses), a sobra de {projecao[1].mesLabel}{' '}
-                  vai de <span className="money">{brl(projecao[1].saldo)}</span> para <span className="money">{brl(projExtras[1].saldo)}</span>
-                  {saiExtras ? <> e sai do vermelho em {mesLabel(saiExtras)}.</> : <> e ainda não sai em {HORIZONTE_MAX} meses.</>}
+                  Essa conta não inclui o dinheiro extra (plantão, Pix recebidos), que costuma ser uns <span className="money">{reais(extra)}</span> por mês.
+                  Com ele, em {projecao[1].mesLabel} <Frase texto={sobraOuFalta(projExtras[1].saldo)} />
+                  {saiExtras ? <> e a conta sai do vermelho em {mesLabel(saiExtras)}.</> : <>{projExtras[1].saldo < 0 ? ' e' : ', mas'} a conta ainda não sai do vermelho em {HORIZONTE_MAX} meses.</>}
                 </span>
               )}
-              {calib && sai.piorCaso !== sai.provavel && <> Pelo pior caso, {sai.piorCaso ? mesLabel(sai.piorCaso) : `não sai em ${HORIZONTE_MAX} meses`}.</>}
+              {calib && sai.piorCaso !== sai.provavel && <> Se as coisas apertarem, {sai.piorCaso ? `só em ${mesLabel(sai.piorCaso)}` : `não sai em ${HORIZONTE_MAX} meses`}.</>}
               {notaVisaoIndividual(resp) && <span className="mt-1 block text-[11px] text-faint">{notaVisaoIndividual(resp)}</span>}
               {!calib && manchete.erro && (
                 <span className="mt-1 block text-[11px] text-muted">
                   {manchete.erro.lado === 'misto'
-                    ? <>Nos últimos {manchete.erro.n} meses fechados, a previsão do mês errou em média <span className="money">{brl(manchete.erro.medio)}</span>, para os dois lados.</>
-                    : <>Nos últimos {manchete.erro.n} meses fechados, sobrou em média <span className="money">{brl(manchete.erro.medio)}</span> {manchete.erro.lado === 'pessimista' ? 'a mais' : 'a menos'} que o previsto{manchete.erro.lado === 'pessimista' ? ' (fatura parcelada também faz sobrar no mês e volta depois)' : ''}.</>}
+                    ? <>Nos últimos {manchete.erro.n} meses fechados, esta conta errou uns <span className="money">{reais(manchete.erro.medio)}</span> por mês, às vezes para mais, às vezes para menos.</>
+                    : <>Nos últimos {manchete.erro.n} meses fechados, sobraram uns <span className="money">{reais(manchete.erro.medio)}</span> por mês {manchete.erro.lado === 'pessimista' ? 'a mais' : 'a menos'} do que esta conta dizia{manchete.erro.lado === 'pessimista' ? ' (parcelar a fatura também faz sobrar no mês, mas a conta volta depois)' : ''}.</>}
                 </span>
               )}
               {!calib && (
                 <span className="mt-1 block text-[11px] text-faint">
-                  {motivo === 'visao_individual' ? 'Faixa de incerteza só na visão do casal.' : 'Sem faixa de incerteza: ela precisa de 6 meses da fase atual e de acertar entre 70% e 90% deles no teste contra o passado.'}
+                  {motivo === 'visao_individual' ? 'A margem de erro só aparece na visão do casal.' : 'É uma estimativa: ainda não há meses suficientes para dizer a margem de erro.'}
                 </span>
               )}
             </>}>
@@ -112,9 +114,9 @@ export default async function Previsibilidade(
         </div>
         <div>
           {/* 13/11 (plano realista): a meta só do débito dava para cumprir passando a compra para o cartão; o plano mede o total */}
-          <Elo href="/plano" acao="abrir o plano">O que mudar para sair do vermelho: os tetos do dia a dia, por grupo, em degraus.</Elo>
+          <Elo href="/plano" acao="abrir o plano">O que mudar para sair do vermelho: quanto gastar com cada coisa, chegando lá aos poucos.</Elo>
           <details className="mb-3">
-            <summary className="cursor-pointer px-1 text-xs text-muted">Meta só do débito (conta antiga)</summary>
+            <summary className="cursor-pointer px-1 text-xs text-muted">Só no débito, quanto gastar (conta antiga)</summary>
             <div className="mt-2"><MetaDebito meta={meta} /></div>
           </details>
 

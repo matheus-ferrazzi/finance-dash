@@ -200,6 +200,7 @@ describe('PluggyRoteado', () => {
     override async conta(id: string) { this.log.push(`${this.nome}.conta ${id}`); return super.conta(id); }
     override async transacoes(id: string) { this.log.push(`${this.nome}.transacoes ${id}`); return []; }
     override async investimentos(item: string) { this.log.push(`${this.nome}.investimentos ${item}`); return []; }
+    override async movimentosInvestimento(item: string, id: string) { this.log.push(`${this.nome}.movimentos ${item} ${id}`); return []; }
   }
   it('conta e item do Inter vão para a segunda chave; o resto, para a principal; o item da conta é lido uma vez', async () => {
     const log: string[] = [];
@@ -212,9 +213,10 @@ describe('PluggyRoteado', () => {
     await r.conta('sem-item');
     await r.investimentos('item-x');
     await r.investimentos('item-1');
+    await r.movimentosInvestimento('item-x', 'inv-1');
     expect(log).toEqual([
       'inter.transacoes x-cc', 'inter.conta x-cc', 'principal.conta nu', 'principal.conta sem-item',
-      'inter.investimentos item-x', 'principal.investimentos item-1',
+      'inter.investimentos item-x', 'principal.investimentos item-1', 'inter.movimentos item-x inv-1',
     ]);
     expect(leituras).toBe(3);
   });

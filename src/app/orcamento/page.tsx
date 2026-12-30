@@ -34,19 +34,19 @@ export default async function Orcamento(
 
   return (
     <div>
-      <PageTitle title="Orçamento" subtitle={`${mesLongo(per.mesAnchor)} · orçamento é mensal · toque num item pra ver o que consumiu o teto.`} />
+      <PageTitle title="Orçamento" subtitle={`Quanto foi combinado gastar com cada coisa em ${mesLongo(per.mesAnchor)}. Toque numa linha para ver os gastos dela. Quanto dá pra gastar hoje está no Início.`} />
 
       <StatStrip
         stats={[
-          { label: 'Gasto orçado', value: brl(gastoTotal) },
-          { label: 'Teto total', value: brl(tetoTotal), tone: 'muted' },
-          { label: disp >= 0 ? 'Disponível' : 'Estourou', value: brl(Math.abs(disp)), tone: disp >= 0 ? 'up' : 'down' },
+          { label: 'Já foram', value: brl(gastoTotal) },
+          { label: 'Somando os limites', value: brl(tetoTotal), tone: 'muted' },
+          { label: disp >= 0 ? 'Falta para o limite' : 'Passou do limite', value: brl(Math.abs(disp)), tone: disp >= 0 ? 'up' : 'down' },
         ]}
       />
 
-      <SectionTitle>Por categoria — toque para expandir</SectionTitle>
+      <SectionTitle>Cada coisa</SectionTitle>
       {grupos.length === 0 ? (
-        <div className="card"><p className="text-sm text-muted">Nenhum item de orçamento ativo.</p></div>
+        <div className="card"><p className="text-sm text-muted">Ainda não tem nada combinado aqui.</p></div>
       ) : (
         <OrcamentoAccordion grupos={grupos} />
       )}

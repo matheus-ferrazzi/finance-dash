@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { graficoBarras, graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoSemanal } from '../../src/worker/notificacoes/graficos';
+import { graficoBarras, graficoDesafio, graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoResumoMes, graficoSemanal } from '../../src/worker/notificacoes/graficos';
 import { estadoMeta } from '../../src/lib/metaMes';
 import { paraPng } from '../../src/worker/notificacoes/png';
 
@@ -18,7 +18,7 @@ describe('gráfico do diário', () => {
     expect(s).toContain('<svg');
     expect(s).toContain(`stroke="${VERM}"`);
     expect(s).toContain('out/26 · dia 3');
-    expect(s).toContain('hoje: R$ 50');
+    expect(s).toContain('hoje: até R$');
     expect(s).toContain('o que cabe');
     expect(limpo(s)).toBe(true);
   });
@@ -114,7 +114,7 @@ describe('rótulos (revisão D2)', () => {
   it('último dia do mês: título mostra como fecha, não "hoje: R$ 0"', () => {
     const s = graficoDiario(dia({ diasRestantes: 0, ritmoSeguroDia: 0, serie: Array.from({ length: 31 }, (_, i) => ({ dia: i + 1, acumulado: (i + 1) * 10 })) }))!;
     expect(s).not.toContain('hoje:');
-    expect(s).toContain('fecha em -R$ 500');
+    expect(s).toContain('fim do mês: -R$ 500');
   });
   it('fim do mês: rótulo do gasto ancorado à direita (não sai da imagem)', () => {
     const s = graficoDiario(dia({ serie: Array.from({ length: 28 }, (_, i) => ({ dia: i + 1, acumulado: (i + 1) * 10 })) }))!;
@@ -185,7 +185,7 @@ describe('gráfico da meta de gastos', () => {
     const s = graficoMeta(r(1500, 4500))!;
     expect(s).toContain('<polyline');
     expect(s).toContain('stroke-dasharray');
-    expect(s).toContain('meta R$ 4.000');
+    expect(s).toContain('combinado R$ 4.000');
     expect(s).toContain(`stroke="${VERM}"`); // ritmo passa da meta
     expect(limpo(s)).toBe(true);
     expect((await paraPng(s)).length).toBeGreaterThan(1000);
@@ -201,5 +201,42 @@ describe('gráfico da meta de gastos', () => {
     expect(s).toContain(`fill="${VERM}"`);
     expect(s).toContain(`fill="${VERDE}"`);
     expect(graficoOrcamento([])).toBeNull();
+  });
+});
+
+// 29/12 (pedido do Matheus): texto mais simples, mas com gráfico onde ajuda
+describe('gráfico do resumo do mês', () => {
+  const g = (nome: string, total: number) => ({ nome, emoji: '•', total });
+  it('os 5 maiores e o resto numa barra só: a soma é o total; o maior destacado', () => {
+    const s = graficoResumoMes({ total: 2100, grupos: [g('Mercado', 500), g('Compras', 600), g('Comer fora', 400), g('Pet', 200), g('Saúde', 200), g('Transporte', 150), g('Educação', 50)] })!;
+    expect(s).toContain('para onde foi o dinheiro');
+    expect([...s.matchAll(/text-anchor="end">R\$ ([\d.]+)</g)].map((m) => m[1])).toEqual(['600', '500', '400', '200', '200', '200']);
+    expect(s).toContain('>Todo o resto<');
+    expect(s.match(/class="barra"[^>]*fill="(#\w+)"/)![1]).toBe('#f5b642');
+    expect(limpo(s)).toBe(true);
+  });
+  it('nomes do dia a dia, sem corte; nada gasto: sem gráfico', () => {
+    const s = graficoResumoMes({ total: 60, grupos: [g('Dívida e seguro', 30), g('Lazer e digital', 20), g('Falta classificar', 10)] })!;
+    expect(s).not.toMatch(/…|Dívida|digital|classificar|Todo o resto/);
+    expect(graficoResumoMes({ total: 0, grupos: [] })).toBeNull();
+  });
+});
+
+describe('gráfico do desafio', () => {
+  const d = (gasto: number) => ({ mes: '2026-10', grupo: 'Mercado', emoji: '🛒', media: 1100, meta: 1000, gasto, pct: 0 });
+  it('uma barra até o limite: verde longe, âmbar perto, vermelha quando passa, sem sair da imagem', async () => {
+    expect(graficoDesafio(d(500))).toContain(`class="barra" x="40.0" y="200.0" width="300.0"`);
+    expect(graficoDesafio(d(500))).toContain(VERDE);
+    expect(graficoDesafio(d(850))).toContain('#f5b642');
+    const passou = graficoDesafio(d(5000))!;
+    expect(passou).toContain(VERM);
+    expect(Number(passou.match(/class="barra" x="[\d.]+" y="[\d.]+" width="([\d.]+)"/)![1])).toBeLessThanOrEqual(720);
+    expect(passou).toContain('limite R$ 1.000');
+    expect(passou).toContain('gastaram R$ 5.000');
+    expect((await paraPng(passou)).length).toBeGreaterThan(1000);
+  });
+  it('sem desafio ou sem limite: sem gráfico', () => {
+    expect(graficoDesafio(undefined)).toBeNull();
+    expect(graficoDesafio({ ...d(10), meta: 0 })).toBeNull();
   });
 });

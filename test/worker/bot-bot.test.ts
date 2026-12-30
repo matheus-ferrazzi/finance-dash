@@ -132,13 +132,13 @@ describe('fase 3: registro do conferente', () => {
       acoes: { criar: async () => 1, pendente: async () => null, confirmar: async () => false, cancelar: async () => {}, ultimaFeita: async () => null },
       groq: { chat: async () => (n++ === 0
         ? { content: null, toolCalls: [{ id: 'c', nome: 'gasto_periodo', args: '{"periodo":"este_mes"}' }], modelo: 'm1', tokens: 1 }
-        : { content: '💰 R$ 10,00 no mês.', toolCalls: [], modelo: 'm1', tokens: 1 }) },
+        : { content: 'O gasto foi baixo. [[f1]]', toolCalls: [], modelo: 'm1', tokens: 1 }) },
       conferir: async () => ({ aprovado: true, problemas: [], tokens: 77, esperaMs: 0, modelo: 'm2' }), modelos: ['m1', 'm2'],
       registro: { gravar: async (l: any) => { gravados.push(l); }, contexto: async () => [] },
       wa: { enviarComId: async () => 'R1', enviarImagemComId: async () => 'I1' },
       renderizar: async () => Buffer.from('png'), hoje: () => '2026-10-11', painelUrl: 'https://p', log: () => {},
     });
-    bot.receber(ev('bot quanto gastei?'));
+    bot.receber(ev('bot por que gastei isso?'));
     await espera();
     expect(gravados[0]).toMatchObject({ conferencia: 'aprovada', problemas: [], tokensConferente: 77 });
   });

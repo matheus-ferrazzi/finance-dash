@@ -45,11 +45,12 @@ describe('Gastos (Onda 5)', () => {
   it('barra empilhada + grupos com seta; depois do 4º, "+ N grupos"; valores com money', () => {
     const g = (nome: string, total: number, seta: string | null = null) => ({ nome, emoji: '•', total, cats: ['Groceries'], seta, categorias: [] });
     const h = renderToStaticMarkup(createElement(GruposGastos, {
-      grupos: [g('Casa', 500, '➖'), g('Mercado', 300, '⏫'), g('Saúde', 100), g('Pet', 50), g('Compras', 40), g('Resto', 10)],
+      grupos: [g('Casa', 500, '➖'), g('Mercado', 300, '⏫'), g('Saúde', 100), g('Pet', 50), g('Compras', 40), g('Falta classificar', 10)],
       total: 1000, titulo: 'Tudo que saiu em outubro', hrefs: { Casa: '/gastos?grupo=Casa' }, periodo: null,
     }));
     expect(h).toContain('Tudo que saiu em outubro');
     expect(h).toContain('⏫');
+    expect(h).toContain('bem mais que o normal');
     expect(h).toContain('+ 2 grupos');
     expect(h).toContain('href="/gastos?grupo=Casa"');
     expect((h.match(/money/g) ?? []).length).toBeGreaterThanOrEqual(5);
@@ -69,7 +70,7 @@ describe('Faturas (Onda 5)', () => {
     expect(h).toContain('04/10');
     expect(h).toContain('em atraso');
     expect(h).toContain('text-despesa');
-    expect(h).toContain('fecha 29/10 · parcial');
+    expect(h).toContain('fecha 29/10, ainda pode subir');
     expect(h).toContain('href="/faturas?cartao=Neon%3AAriane&amp;ciclo=2026-10"');
     expect(h).toContain('money');
   });
@@ -79,11 +80,11 @@ describe('Faturas (Onda 5)', () => {
 });
 
 describe('cartão compacto (Onda 5)', () => {
-  it('sem valor da fatura e sem "próxima fatura"; mostra o % do limite (âmbar a partir de 80%)', () => {
+  it('sem valor da fatura e sem "próxima fatura"; diz se o limite está acabando (âmbar a partir de 80%)', () => {
     const f = { id: '1', banco: 'Neon', responsavel: 'Ariane', ultima: { vencimento: '2026-10-05', total: 80, pago: 80, parcelado: 0, situacao: 'paga' as const, falta: 0 },
       limite: 500, disponivel: 90, fechamento: '2026-09-29', cicloLabel: 'x', soma: 0, items: [], proxSoma: 40, proxLabel: 'y' };
     const h = renderToStaticMarkup(createElement(FaturaCard, { f, compacto: true }));
-    expect(h).toContain('82% do limite');
+    expect(h).toContain('limite quase no fim');
     expect(h).toContain('text-warn');
     expect(h).not.toContain('última fatura');
     expect(h).not.toContain('Próxima fatura');
@@ -110,12 +111,12 @@ describe('Previsão (Onda 5)', () => {
   it('gráfico com linha do zero, ponto de hoje, linha da meta só quando há meta; rótulos do 1º e último mês', () => {
     const com = renderToStaticMarkup(createElement(GraficoSaida, { pontos: [p('jul/26', -800, null), p('out/26', -250, -250, true), p('out/28', -9000, 300)] }));
     expect(com).toContain('stroke-dasharray');
-    expect(com).toContain('com a meta');
+    expect(com).toContain('gastando menos');
     expect(com).toContain('jul/26');
     expect(com).toContain('out/28');
     expect(com).toContain('<circle');
     const sem = renderToStaticMarkup(createElement(GraficoSaida, { pontos: [p('out/26', -250, null, true), p('nov/26', -400, null)] }));
-    expect(sem).not.toContain('com a meta');
+    expect(sem).not.toContain('gastando menos');
   });
   it('um ponto só ou nenhum: não quebra', () => {
     expect(renderToStaticMarkup(createElement(GraficoSaida, { pontos: [] }))).toBe('');
@@ -149,10 +150,10 @@ describe('MetaDebito sem repetir o topo', () => {
     const h = renderToStaticMarkup(createElement(MetaDebito, { meta: { ...meta, ultimoMes: { label: 'set/26', valor: 4800 } } }));
     expect(h).not.toContain('Para sair do vermelho');
     expect(h).toContain('Em set/26 foram');
-    expect(h).toContain('acima da meta');
+    expect(h).toContain('mais do que dá para sair do vermelho');
   });
   it('último mês dentro da meta: "é manter"; sem último mês, sem frase', () => {
-    expect(renderToStaticMarkup(createElement(MetaDebito, { meta: { ...meta, ultimoMes: { label: 'set/26', valor: 4500 } } }))).toContain('dentro da meta, é manter');
+    expect(renderToStaticMarkup(createElement(MetaDebito, { meta: { ...meta, ultimoMes: { label: 'set/26', valor: 4500 } } }))).toContain('dentro do que dá, é manter');
     expect(renderToStaticMarkup(createElement(MetaDebito, { meta }))).not.toContain('Em ');
   });
 });

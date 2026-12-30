@@ -28,8 +28,8 @@ describe('Gastos (Onda 5)', () => {
     expect(gs[2].cats).toEqual(['Eating out', 'Food delivery']);
     expect(gruposDoPeriodo(ls, null).every((g) => g.seta === null)).toBe(true);
   });
-  it('categoria sem grupo vai para "Resto"', () => {
-    expect(gruposDoPeriodo([l('Coisa nova', 10)], null)[0]).toMatchObject({ nome: 'Resto', emoji: '❓' });
+  it('categoria sem grupo vai para "Falta classificar" (29/12: era "❓ Resto")', () => {
+    expect(gruposDoPeriodo([l('Coisa nova', 10)], null)[0]).toMatchObject({ nome: 'Falta classificar', emoji: '🏷️' });
   });
   it('média por grupo: soma dos meses ÷ número de meses', () => {
     expect(mediaPorGrupo([[l('Groceries', 300)], [l('Groceries', 100)], []]).get('Mercado')).toBeCloseTo(133.33, 2);
@@ -65,5 +65,17 @@ describe('separarDivida', () => {
     expect(r.consumo.map((x) => x.id)).toEqual(['a', 'e']);
     expect(r.divida.map((x) => x.id)).toEqual(['b', 'c', 'd']);
     expect(r.totalDivida).toBe(952.5);
+  });
+});
+
+describe('separarDivida: saldo rolado (29/12)', () => {
+  it('"Saldo em atraso" é a fatura anterior que rolou: nem consumo, nem dívida paga', () => {
+    const r = separarDivida([
+      { descricao: 'Saldo em atraso', categoria: 'Late payment and overdraft costs', valor: 300 },
+      { descricao: 'Juros de atraso', categoria: 'Interests charged', valor: 20 },
+      { descricao: 'MERCADO', categoria: 'Groceries', valor: 50 },
+    ]);
+    expect(r.totalDivida).toBe(20);
+    expect(r.consumo.map((x) => x.descricao)).toEqual(['MERCADO']);
   });
 });

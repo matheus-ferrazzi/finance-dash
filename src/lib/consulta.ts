@@ -1,7 +1,7 @@
 // 28/10 (Zeca fase 3): a consulta livre do Zeca. O modelo escolhe parâmetros; o SQL (queries.ts) só filtra pelas
 // regras do painel e devolve as linhas; aqui, sem banco, filtra o resto, agrupa e soma.
 import { CATEGORIAS_CONHECIDAS, mesLabel, traduzCategoria } from './format';
-import { GRUPOS_VALIDOS, grupoDaCategoria } from './grupos';
+import { FALTA_CLASSIFICAR, GRUPOS_VALIDOS, grupoAtual, grupoDaCategoria } from './grupos';
 import { nomeSemDocumento } from './categoriaPainel';
 import { lerPessoa, resolverPeriodo } from './periodos';
 import type { Resp } from './queries';
@@ -18,6 +18,8 @@ export type PedidoConsulta = {
 /** `valor` já com o sinal do gasto (estorno negativo); `forma` 'Débito' | 'Crédito' | 'Dinheiro' | ''; `data` AAAA-MM-DD */
 export type LinhaBruta = { data: string; valor: number; descricao: string; categoria: string; pessoa: string; forma: string };
 export type ResultadoConsulta = {
+  /** 29/12: o que foi entendido do pedido, para a primeira linha da resposta */
+  oQue: OQue; filtro: string | null;
   regra: string; periodo: string; pessoa: Resp; total: number; totalDinheiro: number; qtd: number;
   linhas: { chave: string; valor: number; qtd: number }[]; cortadas: number;
 };
@@ -67,7 +69,7 @@ export function lerPedidoConsulta(sp: URLSearchParams, hoje: string): { ok: true
   if (!periodo) return { ok: false, erro: ERRO_PERIODO };
   const pessoa = lerPessoa(sp.get('pessoa'));
   if (!pessoa) return { ok: false, erro: 'pessoa inválida: use casal, Matheus ou Ariane' };
-  const grupo = sp.get('grupo') || null;
+  const grupo = sp.get('grupo') ? grupoAtual(sp.get('grupo')!) : null;
   if (grupo && !GRUPOS_VALIDOS.includes(grupo)) return { ok: false, erro: `grupo inválido: use ${GRUPOS_VALIDOS.join(', ')}` };
   const forma = (sp.get('forma') || null) as Forma | null;
   if (forma && !FORMAS.includes(forma)) return { ok: false, erro: `forma inválida: use ${FORMAS.join(', ')}` };
@@ -100,7 +102,7 @@ const semPrefixo = (d: string) => d.replace(PREFIXO, '').trim() || d;
 function chaveDa(x: LinhaBruta, a: Agrupar): string {
   switch (a) {
     case 'categoria': return traduzCategoria(x.categoria);
-    case 'grupo': return grupoDaCategoria(x.categoria)?.nome ?? 'Resto';
+    case 'grupo': return grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome;
     case 'loja': return nomeSemDocumento(semPrefixo(x.descricao)) ?? '(sem descrição)';
     case 'dia': return ddmm(x.data);
     case 'semana': return `semana de ${ddmm(segunda(x.data))}`;
@@ -110,16 +112,28 @@ function chaveDa(x: LinhaBruta, a: Agrupar): string {
   }
 }
 
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Os filtros do pedido em palavras ("Comer fora, "padaria", no crédito, a partir de R$ 100,00"); sem filtro, null. */
+export function filtroEmPalavras(p: PedidoConsulta): string | null {
+  const conhecida = p.categoria && CATEGORIAS_CONHECIDAS.find((c) => semAcento(c) === semAcento(p.categoria!));
+  const f = [
+    p.grupo, conhecida ? traduzCategoria(conhecida) : p.categoria, p.texto ? `"${p.texto}"` : null,
+    p.forma ? { debito: 'no débito', credito: 'no crédito', dinheiro: 'em dinheiro' }[p.forma] : null,
+    p.min !== null ? `a partir de ${brl(p.min)}` : null, p.max !== null ? `até ${brl(p.max)}` : null,
+  ].filter(Boolean);
+  return f.length ? f.join(', ') : null;
+}
+
 export function agregarConsulta(linhas: LinhaBruta[], p: PedidoConsulta): ResultadoConsulta {
   const cat = p.categoria ? semAcento(p.categoria) : null;
   const filtradas = linhas.filter((x) =>
-    (p.grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? 'Resto') === p.grupo)
+    (p.grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome) === p.grupo)
     && (cat === null || semAcento(x.categoria) === cat || semAcento(traduzCategoria(x.categoria)) === cat)
     && (p.forma === null || x.forma === FORMA_DA[p.forma])
     && (p.min === null || x.valor >= p.min) && (p.max === null || x.valor <= p.max));
   const total = r2(filtradas.reduce((s, x) => s + x.valor, 0));
   const totalDinheiro = r2(filtradas.filter((x) => x.forma === 'Dinheiro').reduce((s, x) => s + x.valor, 0));
-  const base = { regra: REGRA_DO[p.oQue], periodo: p.periodo.label, pessoa: p.pessoa, total, totalDinheiro, qtd: filtradas.length };
+  const base = { oQue: p.oQue, filtro: filtroEmPalavras(p), regra: REGRA_DO[p.oQue], periodo: p.periodo.label, pessoa: p.pessoa, total, totalDinheiro, qtd: filtradas.length };
   if (p.agrupar === 'nada') return { ...base, linhas: [], cortadas: 0 };
   // a primeira data de cada chave ordena por data (dia, semana, mês)
   const grupos = new Map<string, { chave: string; valor: number; qtd: number; data: string }>();

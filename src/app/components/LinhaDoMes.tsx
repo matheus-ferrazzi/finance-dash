@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { brl } from '@/lib/format';
+import { reais } from '@/lib/emPalavras';
 import type { SerieMes } from '@/lib/linhaDoMes';
 
 const W = 320, H = 110, PAD = 8;
@@ -24,13 +25,13 @@ export function LinhaDoMes({ serie, titulo, href, faixa = null }: {
 
   return (
     <Link href={href} className="card mb-3 block p-3.5 transition-colors hover:bg-surface-2/40">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs text-muted">{titulo}</span>
-        <span className={`text-xl font-semibold tnum money ${cor}`}>{brl(serie.fechamento)}</span>
+        <span className={`text-xl font-semibold tnum money ${cor}`}>{reais(Math.abs(serie.fechamento))}</span>
       </div>
       {faixa && (
         <div className="text-right text-[11px] text-muted">
-          entre <span className="money">{brl(faixa.piorCaso)}</span> e <span className="money">{brl(faixa.melhorCaso)}</span>
+          pode ficar entre <span className="money">{reais(faixa.piorCaso)}</span> e <span className="money">{reais(faixa.melhorCaso)}</span>
         </div>
       )}
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" role="img" aria-label={`${titulo} ${brl(serie.fechamento)}`}>
@@ -44,7 +45,7 @@ export function LinhaDoMes({ serie, titulo, href, faixa = null }: {
       </svg>
       {hoje && !serie.passado && (
         <div className="mt-1 flex justify-between text-[11px] text-muted">
-          <span>hoje <span className="money">{brl(hoje.saldo)}</span></span><span>dia {dias}</span>
+          <span>hoje <span className="money">{brl(hoje.saldo)}</span> na conta</span><span>dia {dias}</span>
         </div>
       )}
     </Link>

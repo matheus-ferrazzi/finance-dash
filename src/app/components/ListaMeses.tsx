@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { brl, mesLabel } from '@/lib/format';
 import { linkPara } from '@/lib/links';
+import { reais } from '@/lib/emPalavras';
 import type { LinhaLista } from '@/lib/mesAMes';
+
+const Sobra = ({ v, verbos = ['sobra', 'falta'] }: { v: number; verbos?: [string, string] }) => <>{verbos[v < 0 ? 1 : 0]} <span className="tnum money">{reais(Math.abs(v))}</span></>;
 
 type Resp = 'casal' | 'Matheus' | 'Ariane';
 const VISIVEIS = 12;
@@ -18,7 +21,7 @@ export function ListaMeses({ linhas, resp, mostrarTodos }: { linhas: LinhaLista[
   return (
     <div className="card p-0 overflow-hidden">
       <div className="flex justify-between px-3.5 pt-3 pb-1 text-[11px] text-muted">
-        <span>Mês</span><span>Saldo em conta no fim</span>
+        <span>Mês</span><span>Quanto deve ter na conta no fim</span>
       </div>
       <div className="divide-y divide-border/60">
         {visiveis.map((l) => (
@@ -31,12 +34,12 @@ export function ListaMeses({ linhas, resp, mostrarTodos }: { linhas: LinhaLista[
               </span>
               <span className="block text-[11px] text-faint">
                 {l.tipo === 'passado' && l.previsto !== null
-                  ? <>sobrou <span className="tnum money">{brl(l.sobra)}</span> · previsto <span className="tnum money">{brl(l.previsto)}</span></>
+                  ? <>no mês, <Sobra v={l.sobra} verbos={['sobraram', 'faltaram']} /> (a gente esperava <Sobra v={l.previsto} verbos={['sobrar', 'faltar']} />)</>
                   : l.tipo === 'atual'
                     // a projeção do mês em andamento só tem o que ainda falta acontecer
-                    ? <>daqui até o fim do mês <span className="tnum money">{brl(l.sobra)}</span></>
-                    : <>sobra do mês <span className="tnum money">{brl(l.sobra)}</span></>}
-                {l.piorCaso !== null && l.piorCaso !== l.saldoFim && <> · pior caso <span className="tnum money">{brl(l.piorCaso)}</span></>}
+                    ? <>daqui até o fim do mês, <Sobra v={l.sobra} /></>
+                    : <>no mês, <Sobra v={l.sobra} /></>}
+                {l.piorCaso !== null && l.piorCaso !== l.saldoFim && <> · se apertar, <span className="tnum money">{brl(l.piorCaso)}</span></>}
               </span>
             </span>
             <span className={`shrink-0 tnum money font-medium ${cor(l.saldoFim)}`}>{brl(l.saldoFim)}</span>

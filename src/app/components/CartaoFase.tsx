@@ -72,7 +72,7 @@ export function CartaoFase({ fase, trilha, atrasos, gastoTravado, aplicacaoMensa
                   {c && ` · consulta de ${new Date(c.feitaEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`}
                   {c?.score != null && ` · score ${c.score}${c.faixa ? ` (${c.faixa.toLowerCase()})` : ''}`}
                   {c && ` · ${c.dividas} ${c.dividas === 1 ? 'dívida' : 'dívidas'}`}
-                  {c?.scr && c.scr.prejuizo > 0 && <> · prejuízo no SCR <span className="tnum money">{brl(c.scr.prejuizo)}</span></>}
+                  {c?.scr && c.scr.prejuizo > 0 && <> · prejuízo registrado no Banco Central <span className="tnum money">{brl(c.scr.prejuizo)}</span></>}
                   {c && c.naoLidas > 0 && <span className="text-warn">{` · ${c.naoLidas} ocorrência${c.naoLidas === 1 ? '' : 's'} que o app não soube ler`}</span>}
                   {c?.avisos.map((a) => <span key={a} className="block text-warn">{a}</span>)}
                 </span>
@@ -87,14 +87,14 @@ export function CartaoFase({ fase, trilha, atrasos, gastoTravado, aplicacaoMensa
         <div className="mt-2 text-xs">
           <div className="flex justify-between">
             <span className="tnum money">{brl(r.aplicado)}</span>
-            <span className="text-muted">meta <span className="tnum money">{brl(r.meta)}</span></span>
+            <span className="text-muted">a ideia é chegar a <span className="tnum money">{brl(r.meta)}</span></span>
           </div>
           <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fracao * 100)} className="mt-1 h-1.5 overflow-hidden rounded bg-surface-3">
             <i className="block h-full bg-accent" style={{ width: `${fracao * 100}%` }} />
           </div>
           <div className="mt-1 text-faint">
             {/* N18: "fixos" eram os compromissos cadastrados (aluguel, luz…) e "casa" só o que não tem cadastro */}
-            {`${trilha.reserva.meses} × gasto travado: compromissos cadastrados `}<span className="tnum money">{brl(gastoTravado.fixos)}</span>
+            {`É o que paga ${trilha.reserva.meses} meses do que não dá para cortar: contas cadastradas `}<span className="tnum money">{brl(gastoTravado.fixos)}</span>
             {gastoTravado.casa > 0 && <> + outras contas da casa <span className="tnum money">{brl(gastoTravado.casa)}</span></>}
             {' + seguro, consórcio e impostos '}<span className="tnum money">{brl(gastoTravado.debitoTravado)}</span>
           </div>
@@ -109,7 +109,7 @@ export function CartaoFase({ fase, trilha, atrasos, gastoTravado, aplicacaoMensa
 
       {fase.n === 4 && (
         <div className="mt-2 text-xs text-muted">
-          {`${Math.round(trilha.patrimonio.pct * 100)}% da renda aplicada nos meses fechados, já descontado o que foi resgatado (meta ${Math.round(trilha.patrimonio.meta * 1000) / 10}%) · total aplicado `}<span className="tnum money">{brl(r.aplicado)}</span>
+          {`${trilha.patrimonio.pct < 0 ? 'Nos meses que já acabaram, saiu mais dinheiro das aplicações do que entrou' : `De cada R$ 100 que entraram, R$ ${Math.round(trilha.patrimonio.pct * 100)} foram guardados`} (a ideia é guardar R$ ${Math.round(trilha.patrimonio.meta * 1000) / 10} de cada R$ 100). Total guardado: `}<span className="tnum money">{brl(r.aplicado)}</span>
           <div><AjustarMeta chave="meta_patrimonio" valorTela={Math.round(trilha.patrimonio.meta * 1000) / 10} padrao={metasPadrao.patrimonio} /></div>
         </div>
       )}

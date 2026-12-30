@@ -1,8 +1,10 @@
 // Mensagens dos bots portados do n8n (C2). Texto idêntico ao dos nós "Monta Mensagem" (exportados em
 // 11/10/2026): a comparação em sombra depende disso; o redesenho fica para o D. Funções puras.
 
-export type Bot = 'ritmo' | 'fatura' | 'gasto' | 'saude' | 'backup' | 'diario' | 'semanal' | 'mensal' | 'tecnico' | 'meta' | 'alerta-meta';
-export const BOTS: readonly Bot[] = ['ritmo', 'fatura', 'gasto', 'saude', 'backup', 'diario', 'semanal', 'mensal', 'tecnico', 'meta', 'alerta-meta'];
+export type Bot = 'ritmo' | 'fatura' | 'gasto' | 'saude' | 'backup' | 'diario' | 'semanal' | 'mensal' | 'tecnico' | 'meta' | 'alerta-meta'
+  // 29/12: mensagens curtas, uma ideia cada
+  | 'aviso' | 'vence' | 'tetos' | 'trilha' | 'mes-novo' | 'resumo-mes';
+export const BOTS: readonly Bot[] = ['ritmo', 'fatura', 'gasto', 'saude', 'backup', 'diario', 'semanal', 'mensal', 'tecnico', 'meta', 'alerta-meta', 'aviso', 'vence', 'tetos', 'trilha', 'mes-novo', 'resumo-mes'];
 export interface Montagem<E> { texto: string | null; estado: E }
 
 const brl = (v: unknown) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

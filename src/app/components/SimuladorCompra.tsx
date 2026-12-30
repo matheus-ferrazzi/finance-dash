@@ -98,8 +98,8 @@ export function SimuladorCompra({
                 {ruim ? <AlertTriangle size={16} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={16} className="mt-0.5 shrink-0" />}
                 <span>
                   {veredito ?? (resultado.mesesVermelho > 0
-                    ? `Fica no vermelho em ${resultado.mesesVermelho} mês(es) — o dinheiro em conta não cobre.`
-                    : 'Não fica no vermelho em nenhum mês da projeção.')}
+                    ? `Fica no vermelho em ${resultado.mesesVermelho} mês(es): o dinheiro da conta não cobre.`
+                    : 'Não fica no vermelho em nenhum mês.')}
                 </span>
               </div>
             );
@@ -110,7 +110,7 @@ export function SimuladorCompra({
               parcela <b className="tnum money text-text">{brl(resultado.valorParcela)}</b>
             </span>
             <span className="rounded-lg bg-surface-2 px-2.5 py-1 text-muted">
-              compromete por <b className="text-text">{resultado.parcelas}x</b>
+              pagando em <b className="text-text">{resultado.parcelas}x</b>
               {resultado.parcelas > 1 ? <> até <b className="text-text">{resultado.ultimaParcela}</b></> : null}
             </span>
           </div>
@@ -133,7 +133,7 @@ export function SimuladorCompra({
 
       {!resultado && (
         <p className="mt-3 text-xs text-faint">
-          Parte do seu saldo real em conta e desconta as parcelas mês a mês em cima da projeção. Não considera juros do parcelamento.
+          A conta começa com o dinheiro que tem hoje e tira as parcelas mês a mês. Não inclui os juros do parcelamento.
         </p>
       )}
     </div>

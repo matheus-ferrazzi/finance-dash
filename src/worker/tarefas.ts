@@ -5,6 +5,7 @@ import {
 import type { PluggyApi } from './pluggy';
 import { contarDiferencas, planejarReconciliacao, semGemeosDePagamento } from './reconciliar';
 import type { Repo } from './repositorio';
+import { SEM_INFORMACAO, semProva, sumiu } from './resgate';
 import type { Conta, Execucao, Modo } from './tipos';
 
 export interface Contexto {
@@ -189,20 +190,34 @@ async function saldos(ctx: Contexto) {
 async function investimentos(ctx: Contexto) {
   return executar(ctx, 'investimentos', async (contagens, falhas) => {
     const agoraIso = ctx.agora().toISOString();
-    const porItemOut: Record<string, number> = {};
+    const porItemOut: Record<string, number> = {}, semInformacao: Record<string, number> = {};
     for (const [itemId, c] of porItem(await contasComItem(ctx, (x) => x.coleta_investimentos))) {
       try {
         const invs = await ctx.pluggy.investimentos(itemId);
-        for (const inv of invs) {
-          const i = montarInvestimento(inv, { banco: c.banco, responsavel: c.responsavel }, agoraIso);
-          if (ctx.modo === 'real') await ctx.repo.upsertInvestimento(i);
+        const linhas = invs.map((inv) => montarInvestimento(inv, { banco: c.banco, responsavel: c.responsavel }, agoraIso));
+        // 29/12: o que tinha valor e sumiu só vira resgate com prova; sem ela, o último valor fica
+        const comValor = new Set(linhas.filter((i) => !sumiu(i)).map((i) => i.id_investimento));
+        const suspeitas = (await ctx.repo.investimentosAtivos(itemId)).filter((p) => !comValor.has(p.id));
+        const vindos = new Map(invs.map((i) => [i.id, i]));
+        const semInfo = await semProva(suspeitas, vindos, diaSP(ctx.agora(), 0), {
+          movimentos: (id) => ctx.pluggy.movimentosInvestimento(itemId, id),
+          creditos: (desde) => ctx.repo.creditosDeResgate(c.banco, c.responsavel, desde),
+        });
+        if (ctx.modo === 'real') {
+          for (const p of suspeitas) {
+            if (semInfo.has(p.id)) await ctx.repo.marcarInvestimento(p.id, SEM_INFORMACAO);
+            else if (!vindos.has(p.id)) await ctx.repo.marcarInvestimento(p.id, 'TOTAL_WITHDRAWAL');
+          }
+          for (const i of linhas) if (!semInfo.has(i.id_investimento)) await ctx.repo.upsertInvestimento(i);
         }
+        if (semInfo.size) semInformacao[`${c.banco}/${c.responsavel}`] = semInfo.size;
         porItemOut[`${c.banco}/${c.responsavel}`] = invs.length;
       } catch (e) {
         falhas.push(`${c.banco}/${c.responsavel}: ${msg(e)}`);
       }
     }
     contagens.itens = porItemOut;
+    if (Object.keys(semInformacao).length) contagens.sem_informacao = semInformacao;
   });
 }
 

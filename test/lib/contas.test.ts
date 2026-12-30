@@ -241,10 +241,10 @@ describe('alterar valor previsto', () => {
 describe('número do topo da tela de contas (N6)', () => {
   it('casal: o mês fecha em (previsão), nunca a sobra do caderno', () => {
     expect(destaqueDoTopo('casal', { entrou: 10000, total: 3000, sobra: 7000 }, -1000))
-      .toEqual({ label: 'O mês fecha em', valor: -1000, hint: 'pela previsão' });
+      .toEqual({ label: 'No fim do mês devem faltar na conta', valor: -1000, hint: 'pela previsão' });
   });
   it('casal num mês passado: o que de fato sobrou; mês futuro: sem número aqui', () => {
-    expect(destaqueDoTopo('casal', { entrou: 1, total: 1, sobra: 0 }, -90, 'passado')).toEqual({ label: 'O mês fechou com', valor: -90, hint: 'real: entrou − saiu' });
+    expect(destaqueDoTopo('casal', { entrou: 1, total: 1, sobra: 0 }, -90, 'passado')).toEqual({ label: 'No mês, faltaram', valor: -90, hint: 'real: entrou − saiu' });
     expect(destaqueDoTopo('casal', { entrou: 0, total: 1, sobra: 0 }, null, 'futuro').valor).toBeNull();
   });
   it('pessoa com contas no caderno: sobra do caderno, dizendo o que fica fora', () => {

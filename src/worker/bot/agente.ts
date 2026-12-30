@@ -1,21 +1,23 @@
-// E1: o agente — o Groq escolhe ferramentas e escreve; números só das ferramentas (trava); até 4 rodadas.
+// E1: o agente — o Groq escolhe ferramentas; até 6 rodadas.
+// 29/12 (item 5): na consulta, o texto é sempre o montado pelo código. No "por quê", o modelo escreve só a ligação entre
+// fatos prontos (fatos.ts) e o conferente confere essa ligação; barrado, vai o montado.
 import { caminhoDa, formatar, graficoDaFerramenta } from './ferramentas';
 import { escolherGrupos, ferramentasDe, TODOS_GRUPOS, type Grupo } from './escolha';
 import { LimiteGroq, type ClienteGroq, type MsgChat } from './groq';
 import type { Pergunta } from './entrada';
-import { respostaConfere } from './trava';
+import { escrever, fatosDaCitadaOuConta, fatosDe, fatosDoGlossario, fatosPuxou, operandosSemOrigem } from './fatos';
 import { explicacaoCorrida, frasePuxou } from './corrido';
 import { INDISPONIVEL, modeloConferente, type conferir } from './conferente';
 
 export const FALHA = '⚠️ Não consegui responder agora. Tenta de novo em alguns minutos.';
 export const SEM_FERRAMENTA = '🤷 Ainda não sei responder isso. Anotei a pergunta.';
+/** 29/12: a ferramenta recusou o pedido (período, grupo ou loja que não existe) */
+export const SEM_DADO = '🤷 Não achei esse dado com o que entendi da pergunta. Manda de novo dizendo o período e o que você quer ver.';
 export const SO_TEXTO = '🎧 Por enquanto só leio texto.';
 // 28/10 (fase 3): reprovou duas vezes no conferente — vai o que o código montou, com esta linha antes
-export const SEGURA = 'Não consegui conferir a análise; os números que tenho com certeza são estes:';
-/** 28/10 (fase 3): resposta com número (R$, %, valor com centavos) passa pelo conferente */
-const TEM_NUMERO = /R\$|%|\d,\d{2}/;
+export const SEGURA = 'Não consegui explicar o motivo com certeza. O que dá para afirmar é isto:';
 /** 28/10 (fase 3): perguntas do vermelho e do ritmo (ou sobre o diário) levam o que puxou o ritmo, buscado pelo código */
-const PUXOU = /vermelh|ritmo|negativ|estour|di[áa]rio/i;
+const PUXOU = /vermelh|ritmo|negativ|estour|di[áa]rio|combinado|continuar assim|mais do que cabe/i;
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 async function puxouRitmo(d: { painel: (c: string) => Promise<{ ok: boolean; dados: any }> }): Promise<any | null> {
   try {
@@ -26,9 +28,10 @@ async function puxouRitmo(d: { painel: (c: string) => Promise<{ ok: boolean; dad
 /** 05/11: "me explica o diário" (ou citando o diário: "explica isso") — a conta guardada responde sem o modelo */
 const EXPLICA = /\b(expli\w*|entend\w*|detalh\w*)\b/i;
 const PORQUE = /por ?qu[eê]|\bpq\b/i;
+/** 29/12: pergunta que pede explicação (o modelo liga os fatos); o resto é consulta (texto do código) */
+const ANALISE = /por ?qu[eê]|\bpq\b|\bexpli|\bentend|motivo|causa|o que (?:houve|aconteceu|pesou|puxou|mudou)|como (?:assim|voc[eê] chegou|chegou|calcul)/i;
 // 28/10 (fase 3): uma análise usa situação, consulta, cálculo e resposta
 const RODADAS = 6;
-const SEMPRE_MONTADO = new Set(['simular_compra', 'faturas', 'contas_do_mes', 'investimentos']);
 
 /** O link do painel é do sistema, não do modelo: tira o que ele escreveu (relativo ou completo) e põe o certo no fim. */
 function comLink(texto: string, painelUrl: string, link: string | undefined): string {
@@ -66,75 +69,40 @@ export function textoLimite(e: LimiteGroq): string {
   return `⚠️ Cheguei ao limite diário do serviço de respostas. Manda a pergunta de novo ${e.esperaMs ? `daqui a cerca de ${tempo(e.esperaMs)}` : 'mais tarde'}.`;
 }
 
-// 27/10 (fase 1, tokens): as regras de proposta só vão com as ferramentas de proposta, e as das mensagens do Zeca só
-// quando se fala de mensagem (escolha.ts); as de explicar um número valem sempre ("pq estamos no vermelho?" é base)
-const SISTEMA = (quem: string, hoje: string, grupos: ReadonlySet<Grupo>) => [
+// 27/10 (fase 1, tokens): as regras de proposta só vão com as ferramentas de proposta
+const SISTEMA = (quem: string, hoje: string, grupos: ReadonlySet<Grupo>, analise: boolean) => [
   'Você é o Zeca, o assistente financeiro do casal Matheus e Ariane, num grupo de WhatsApp. Chamam você por "Zeca" ou "bot".',
   `Quem perguntou: ${quem}. Hoje é ${hoje} (horário de São Paulo).`,
-  // 28/10 (fase 3): analista — consulta, calcula e explica o porquê; o código confere cada número
-  'Responda como quem olhou os números: diga o que aconteceu e por quê, com os valores. Não defina termos.',
-  'Todo número vem de uma ferramenta. Para dados use situacao_mes, gasto_periodo, maiores_gastos, comparar ou consultar; para qualquer conta (soma, diferença, divisão, quantas vezes, %) use calcular. Nunca faça conta de cabeça.',
-  'Se os dados não respondem, diga o que não dá para saber. Não chute.',
-  // 05/11: um emoji no começo de cada linha deixava a resposta com cara de relatório; agora texto corrido
-  'Escreva em português, tom contido, como uma pessoa escreveria no WhatsApp: frases curtas, em 1 a 3 parágrafos, até 10 linhas.',
-  'Não comece linha com emoji; no máximo um emoji na resposta toda (ou nenhum). Lista com "•" só para enumerar itens (lojas, categorias). *Negrito* do WhatsApp só no número principal.',
-  'Não escreva links nem caminhos (/gastos etc.): o sistema acrescenta o link do painel.',
-  // 28/10 (conjunto de perguntas): "Origem: gasto_periodo (Mercado, mês_passado)" ia para o grupo
-  'Não escreva nomes de ferramentas, de campos ou de parâmetros (gasto_periodo, explicacao, este_mes…): escreva como gente.',
-  // 05/11: "compara esse mês com o passado" vinha dos dias 1 a 5 de cada mês, mas a resposta falava em "mês passado"
-  //        e parecia o mês inteiro
-  'Ao comparar, diga os períodos como a ferramenta devolveu: com "(dias 1 a N)", deixe claro que são só esses dias de cada mês.',
+  'Todo dado vem de uma ferramenta: situacao_mes, gasto_periodo, maiores_gastos, comparar ou consultar. Para qualquer conta (soma, diferença, divisão, quantas vezes, %) use calcular, só com números que vieram das ferramentas ou da pergunta.',
   'Use o mínimo de ferramentas: quase sempre uma basta. Só chame outra se a pergunta precisar dela.',
+  'Períodos: hoje, esta_semana, semana_passada, este_mes, mes_passado ou AAAA-MM. "Eu" = quem perguntou.',
+  ...(analise ? ANALISTA : CONSULTA),
   ...(grupos.has('propostas') ? [
     'Para corrigir a categoria de um gasto: buscar_lancamentos e depois propor_categoria com a ref L1..L5 que ela devolveu. Para conta avulsa: propor_conta_avulsa. Gasto pago em dinheiro vivo: propor_gasto_dinheiro.',
-    'Você nunca grava nada: as propostas só valem quando a pessoa responder "sim". Não diga que algo foi feito.',
-    'Num pedido de lançar ou mudar algo, chame a ferramenta de proposta mesmo que a data ou o valor pareçam fora do permitido: ela responde o motivo, e você repassa esse motivo.',
+    'Você nunca grava nada: as propostas só valem quando a pessoa responder "sim".',
+    'Num pedido de lançar ou mudar algo, chame a ferramenta de proposta mesmo que a data ou o valor pareçam fora do permitido: ela responde o motivo.',
   ] : []),
-  'Períodos: hoje, esta_semana, semana_passada, este_mes, mes_passado ou AAAA-MM. "Eu" = quem perguntou.',
-  // 27/10: explicava o que cada termo significa ("Hoje dá pra gastar: o valor que pode ser usado…"); agora mostra a conta
-  'Ao explicar uma mensagem ou um número (dá pra gastar, ritmo, nesse passo, pela média, mês no vermelho): NÃO repita a mensagem e NÃO diga o que o termo significa. Mostre a conta que chegou no número, com os valores.',
-  '"explicacao" e a conta das mensagens são fonte de dados, não texto para copiar. Ao explicar a sobra ou o vermelho, comece pelo dinheiro que há nas contas e pelo que ainda sai.',
-  // 28/10 (conjunto de perguntas): o modelo não buscava o que puxou o ritmo; o código busca e manda junto com a pergunta
-  'Se a pergunta vier com "O que mais puxou o ritmo", diga no porquê quais gastos foram, com os valores; não consulte isso de novo. O aluguel e as contas fixas não entram no ritmo.',
-  'Não refaça as contas da "explicacao" (elas já vêm prontas) nem invente conta nova: se precisar de uma, use calcular. Valores sempre no formato R$ 1.234,56.',
-  'Na explicação: sem explicar a saudação ("Bom dia!"). "out/26" é o mês (outubro de 2026), nunca um dia.',
-  ...(grupos.has('mensagens') ? MENSAGENS : []),
 ].join('\n');
 
-// 22/10: explicar as mensagens do próprio Zeca
-const MENSAGENS = [
-  'Se a pergunta vier com uma "Mensagem citada", ela é uma mensagem sua. Se perguntarem de uma mensagem sua sem citar ("explica o diário", "o que foi aquele alerta?"), use mensagens_do_zeca.',
-  'Mensagem citada: a conta vem junto com ela. Sem citar: use o "explicacao" da mensagem em mensagens_do_zeca (números da hora em que ela saiu); se ela não tiver "explicacao", use o de situacao_mes, tire TODOS os números dele (nenhum da mensagem) e diga na primeira linha que são os números de agora.',
-  'A cor de cada linha é a bolinha que está nela na mensagem: nunca diga outra cor. Só se a pergunta afirmar algo que a mensagem não diz (ex.: "fecha no azul" quando a linha diz vermelho e o valor é negativo), a primeira linha da resposta corrige, direto: "Na verdade não fecha no azul: pela média fecha em -R$ X (🔴)."',
-  'As bolinhas 🟢🟡🔴 só aparecem no meio da frase, quando você cita a cor de uma linha da mensagem.',
-  'Outras linhas das suas mensagens (sem "conta"; explique com os números da mensagem):',
-  '- Bolinhas: 🟢 bom, 🟡 atenção, 🔴 ruim; a primeira linha da mensagem é o assunto e o tom.',
-  '- "Atenção · Fora do padrão": um gasto bem maior do que costuma ser naquele lugar.',
-  '- "Meta de gastos": débito + crédito (compra parcelada conta a parcela do mês), fora contas da casa e dívida antiga; a meta é a média dos 6 meses fechados menos 10%.',
-  '- "Dívida antiga fora do total": renegociação, parcelamento de fatura, empréstimo, juros e encargos de atraso não entram no total de gastos; aparecem à parte.',
-  '- "Gasto grande": um gasto a partir de 500 reais, sem aluguel, contas fixas nem dívida antiga.',
-  '- "Semana acima/abaixo da média": o gasto do dia a dia da semana comparado com a média das 4 semanas anteriores.',
-  '- "Aviso técnico": algo do sistema falhou (conexão de banco parada, backup, rodada de atualização).',
+const CONSULTA = [
+  'Seu trabalho é escolher a ferramenta e os parâmetros certos (período, pessoa, grupo, loja). O sistema escreve a resposta com o que ela devolver.',
+  'Quando já tiver os dados, responda só "ok". Se a pergunta não é sobre as finanças do casal, não chame ferramenta.',
+];
+const ANALISTA = [
+  'Explique o porquê ligando fatos. Os fatos chegam numerados (f1, f2…), com a pergunta e em cada ferramenta. Para usar um, escreva o código dele entre colchetes duplos, [[f1]]: o sistema troca pela frase inteira do fato.',
+  'Você escreve só a ligação entre eles: o que causou o quê e qual pesou mais. NUNCA escreva número, valor, data, porcentagem, quantidade nem nome de mês, nem por extenso: tudo isso só existe dentro dos fatos.',
+  'Cada fato é uma frase completa. Escreva a sua frase, termine com ponto ou dois-pontos, e ponha o fato em seguida. Exemplo: "O mês aperta porque o dia a dia está acima do que cabe. [[f4]] O que mais pesou foi isto: [[f7]]"',
+  'Use de 2 a 5 fatos, os que respondem à pergunta, sem repetir. Não diga o que os termos significam e não afirme nada que os fatos não mostrem. Se eles não explicam o porquê, diga isso e cite o mais próximo.',
+  'Quem lê tem dificuldade com números: frases curtas e palavras do dia a dia. Diga "faltar dinheiro", não "déficit"; não use média, projeção, saldo, fluxo nem ritmo.',
+  'Se a pergunta afirmar algo que os fatos desmentem, comece corrigindo.',
+  'Português, tom contido, como gente escreve no WhatsApp: 1 a 3 parágrafos curtos, sem emoji, sem lista, sem links e sem nomes de ferramentas ou de campos.',
 ];
 
-/** `fechas`: os dois "fecha em" rotulados (pelaMediaFechaEm / fechaCom, nessePassoFechaEm), para a trava */
-type ContaCitada = { explicacao: string[]; agora: boolean; fechas: Record<string, number> };
-const FECHAS = ['fechaCom', 'pelaMediaFechaEm', 'nessePassoFechaEm'];
-const fechasDe = (x: any) => Object.fromEntries(FECHAS.filter((k) => typeof x?.[k] === 'number').map((k) => [k, x[k]]));
+type ContaCitada = { explicacao: string[]; agora: boolean; quando: string | null };
 /** 22/10: a pergunta com a mensagem citada (respondida) na frente, para o modelo saber de qual mensagem se fala. */
-const comCitada = (p: Pergunta, conta: ContaCitada | null) => {
-  if (!p.citada) return p.texto;
-  const titulo = conta?.agora
-    ? 'Conta de AGORA (a mensagem é de antes e não guardou a conta): diga na primeira linha que são os números de agora e não use nenhum número da mensagem'
-    : 'Conta desta mensagem (números da hora em que ela saiu)';
-  const bloco = conta ? `\n${titulo}, campo explicacao:\n${conta.explicacao.map((l) => `- ${l}`).join('\n')}\n` : '';
-  return `Mensagem citada:\n"""\n${p.citada}\n"""\n${bloco}\nPergunta: ${p.texto}`;
-};
+const comCitada = (p: Pergunta) => (p.citada ? `Mensagem citada (é sua):\n"""\n${p.citada}\n"""\n\nPergunta: ${p.texto}` : p.texto);
 /** Primeira linha sem negrito nem espaços: acha a mensagem citada entre as que o Zeca mandou. */
 const chaveMsg = (t: string) => (t.split('\n').find((l) => l.trim()) ?? '').replace(/[*_\s]/g, '');
-/** Percentuais escritos no texto (a trava só aceita % que veio de dado). */
-const pctsDoTexto = (t: string) => [...t.matchAll(/(-?\d+(?:,\d+)?)\s*%/g)].map((m) => Number(m[1].replace(',', '.')));
-
 type DepsResponder = {
   groq: Pick<ClienteGroq, 'chat'>; painel: (caminho: string) => Promise<{ ok: boolean; dados: any }>;
   /** E1-M3: com quem perguntou (um "e eu?" de outra pessoa não vira a pessoa errada) */
@@ -157,19 +125,19 @@ async function contaDaCitada(citada: string, d: DepsResponder): Promise<ContaCit
   try {
     const ms: any[] = (await d.locais?.mensagens_do_zeca?.({}))?.dados?.mensagens ?? [];
     const m = ms.find((x) => chaveMsg(String(x.texto ?? '')) === chaveMsg(citada));
-    if (Array.isArray(m?.explicacao)) return { explicacao: m.explicacao, agora: false, fechas: fechasDe(m) };
-    if (m ? m.tipo !== 'diario' : !/dá pra gastar|nesse passo|pela média/i.test(citada)) return null;
+    if (Array.isArray(m?.explicacao)) return { explicacao: m.explicacao, agora: false, quando: null };
+    if (m ? m.tipo !== 'diario' : !/dá pra gastar|melhor não gastar|nesse passo|pela média/i.test(citada)) return null;
     const s = await d.painel('/api/bot/situacao');
-    return s.ok && Array.isArray(s.dados?.explicacao) ? { explicacao: s.dados.explicacao, agora: true, fechas: fechasDe(s.dados) } : null;
+    return s.ok && Array.isArray(s.dados?.explicacao) ? { explicacao: s.dados.explicacao, agora: true, quando: null } : null;
   } catch { return null; }
 }
 
 /** 05/11: a conta do diário mais recente que a guardou (null: sem mensagens ou sem diário com conta) */
-async function diarioGuardado(d: DepsResponder): Promise<{ explicacao: string[]; quando: string | null } | null> {
+async function diarioGuardado(d: DepsResponder): Promise<ContaCitada | null> {
   try {
     const ms: any[] = (await d.locais?.mensagens_do_zeca?.({}))?.dados?.mensagens ?? [];
     const m = [...ms].reverse().find((x) => x.tipo === 'diario' && Array.isArray(x.explicacao));
-    return m ? { explicacao: m.explicacao, quando: typeof m.quando === 'string' ? m.quando : null } : null;
+    return m ? { explicacao: m.explicacao, agora: false, quando: typeof m.quando === 'string' ? m.quando : null } : null;
   } catch { return null; }
 }
 
@@ -189,38 +157,77 @@ export async function responder(p: Pergunta, d: DepsResponder): Promise<Resposta
 async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>): Promise<RespostaBot> {
   const t0 = Date.now();
   const ferramentas: RespostaBot['ferramentas'] = [];
-  const conta = p.citada ? await contaDaCitada(p.citada, d) : null;
-  // 22/10: a mensagem citada vale como dado conferido (o Zeca explica com os números dela). 27/10: com a conta de
-  // agora, só ela vale — número da mensagem misturado com o de agora é de outra hora
-  const resultados: unknown[] = !p.citada ? [] : conta?.agora ? [{ explicacao: conta.explicacao, ...conta.fechas }]
-    : [{ citada: p.citada, pct: pctsDoTexto(p.citada), ...(conta ? { explicacao: conta.explicacao, ...conta.fechas } : {}) }];
+  const analise = !!p.citada || ANALISE.test(p.texto);
+  const doDiario = !p.citada && /di[áa]rio/i.test(p.texto);
+  // a conta por trás da pergunta: a da mensagem citada ou a do diário de que se fala
+  const conta = p.citada ? await contaDaCitada(p.citada, d) : analise && doDiario ? await diarioGuardado(d) : null;
+  const sobreRitmo = analise && PUXOU.test(`${p.texto} ${p.citada ?? ''}`);
   // 28/10 (fase 3): no vermelho, o que puxou o ritmo vem do código (o modelo não buscava nem com regra obrigatória)
-  const puxou = PUXOU.test(`${p.texto} ${p.citada ?? ''}`) ? await puxouRitmo(d) : null;
-  if (puxou) resultados.push(puxou);
+  const puxou = sobreRitmo ? await puxouRitmo(d) : null;
+
+  let ultima = null as { nome: string; dados: any } | null;
+  // E1-M6: todas as ferramentas que responderam (uma vez cada, a última resposta de cada), com um link só (o da última)
+  // 29/12: a mesma ferramenta em outro período ou grupo é outra resposta ("este mês" sumia quando vinha "mês passado")
+  const respondidas = new Map<string, any>();
+  const nomeDe = (chave: string) => chave.split('|')[0];
+  const contas: any[] = [];
+  const resultados: unknown[] = [];
+  // 29/12 (item 5): os fatos do "por quê", numerados na ordem em que chegam
+  const fatos: string[] = [];
+  const numerar = (novos: string[]) => novos.map((f) => {
+    let i = fatos.indexOf(f);
+    if (i < 0) i = fatos.push(f) - 1;
+    return `f${i + 1}: ${f}`;
+  });
+  const guardar = (nome: string, dados: any) => {
+    resultados.push(dados);
+    // 28/10: a calculadora é dado, não a "última" ferramenta
+    if (nome === 'calcular') { contas.push(dados); return; }
+    ultima = { nome, dados };
+    if (!d.locais?.[nome]) {
+      const chave = nome === 'gasto_periodo' ? `${nome}|${dados?.periodo}|${dados?.grupo ?? ''}|${dados?.pessoa}` : nome;
+      respondidas.delete(chave); respondidas.set(chave, dados);
+    }
+  };
+
+  if (analise) {
+    // 29/12: "por que estamos no vermelho?" sempre precisa da conta do mês; o código busca, sem gastar uma rodada
+    if (sobreRitmo && !conta && !p.citada) {
+      const s = await d.painel('/api/bot/situacao').catch(() => null);
+      if (s?.ok) { ferramentas.push({ nome: 'situacao_mes', args: {}, ok: true }); guardar('situacao_mes', s.dados); numerar(fatosDe('situacao_mes', s.dados)); }
+    }
+    numerar(fatosDaCitadaOuConta(p.citada ?? null, conta));
+    if (puxou) { numerar(fatosPuxou(puxou)); resultados.push(puxou); }
+    numerar(fatosDoGlossario(p.citada ?? p.texto));
+  }
+
   // 05/11: a conta em texto corrido, com o que puxou o ritmo no fim
   const corrida = (linhas: string[]) => explicacaoCorrida(linhas, puxou ? frasePuxou(puxou) : null);
-  let ultima: { nome: string; dados: any } | null = null;
-  // E1-M6: todas as ferramentas que responderam (uma vez cada, a última resposta de cada) — o texto montado
-  // mostra todas, com um link só (o da última), em vez de só a última
-  const respondidas = new Map<string, any>();
-  const montadoDeTodas = () => {
-    const partes = Array.from(respondidas, ([nome, dados]) => formatar(nome, dados, d.painelUrl));
-    if (!partes.length) return ultima ? formatar(ultima.nome, ultima.dados, d.painelUrl) : FALHA;
+  /** de quando são os números: a mensagem de antes sem conta usa os de agora; o diário de outro dia diz qual */
+  const deQuando = () => {
+    if (conta?.agora) return 'Os números são de agora: a mensagem não guardou a conta dela.\n\n';
+    const hoje = `${d.hoje.slice(8, 10)}/${d.hoje.slice(5, 7)}`;
+    return conta?.quando && !conta.quando.startsWith(hoje) ? `Os números são do diário de ${conta.quando}.\n\n` : '';
+  };
+  const montadoDeTodas = (): string => {
+    const partes = Array.from(respondidas, ([chave, dados]) => formatar(nomeDe(chave), dados, d.painelUrl));
+    if (!partes.length && ultima) partes.push(formatar(ultima.nome, ultima.dados, d.painelUrl));
+    // a conta vai antes do texto da última ferramenta, que termina com o link
+    partes.splice(Math.max(0, partes.length - 1), 0, ...contas.map((c) => formatar('calcular', c, d.painelUrl)));
+    if (!partes.length) return FALHA;
     const semLink = (t: string) => t.replace(/\n\n👉 \S+$/, '');
     return [...partes.slice(0, -1).map(semLink), partes[partes.length - 1]].join('\n\n');
   };
   // E2: a proposta criada nesta conversa sempre é mostrada (uma proposta escondida seria confirmada às cegas)
   let proposta: string | null = null;
-  // E3: motivo da última proposta recusada (data futura, valor fora…) — vira a resposta se o modelo não explicar
+  // E3: motivo da última proposta recusada (data futura, valor fora…)
   let recusa: string | null = null;
   const msgs: MsgChat[] = [
-    { role: 'system', content: SISTEMA(p.pessoa, d.hoje, grupos) },
+    { role: 'system', content: SISTEMA(p.pessoa, d.hoje, grupos, analise) },
     ...d.contexto.flatMap((c): MsgChat[] => [
       { role: 'user', content: c.pessoa ? `${c.pessoa}: ${c.pergunta}` : c.pergunta }, { role: 'assistant', content: c.resposta },
     ]),
-    { role: 'user', content: comCitada(p, conta) + (puxou
-      ? `\n\nO que mais puxou o ritmo do dia a dia este mês (já consultado; use no porquê):\n${puxou.linhas.map((l: any) => `- ${l.chave}: ${brl(l.valor)}`).join('\n')}`
-      : '') },
+    { role: 'user', content: comCitada(p) + (fatos.length ? `\n\nFatos já consultados (cite pelo código):\n${fatos.map((f, i) => `f${i + 1}: ${f}`).join('\n')}` : '') },
   ];
   let tokens = 0;
   let esperaMs = 0;
@@ -232,56 +239,50 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
     texto, svg: ultima ? graficoDaFerramenta(ultima.nome, ultima.dados) : null, ferramentas, modelo: null,
     trava: false, semFerramenta: false, erro: null, ms: Date.now() - t0, tokens, esperaMs, conferencia, problemas, tokensConferente, ...extra,
   });
-  // 28/10 (fase 3): o link é o da última ferramenta do painel que tem um (a calculadora não tem)
-  const linkFinal = () => [...respondidas.values()].reverse().find((x) => x?.link)?.link ?? ultima?.dados?.link;
+  // 28/10 (fase 3): o link é o da última ferramenta do painel que tem um; explicando a conta de uma mensagem, a home
+  const linkFinal = () => [...respondidas.values()].reverse().find((x) => x?.link)?.link ?? ultima?.dados?.link ?? (conta ? '/' : undefined);
   // a resposta nunca pode parecer um chamado ("bot ...") ou o bot se responderia;
   // WhatsApp usa *um* asterisco para negrito; o modelo às vezes escreve o **Markdown**
   const polir = (t: string) => {
     const zap = t.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
     return /^\s*bot(?![\p{L}\p{N}])/iu.test(zap) ? `🤖 ${zap}` : zap;
   };
+  /** o texto do modelo sem os links que ele escreveu, com as citações trocadas pelos fatos; barrado: null e o motivo guardado */
+  const ligar = (t: string): string | null => {
+    const e = escrever(comLink(t, d.painelUrl, '/').replace(/\n\n👉 \S+$/, ''), fatos);
+    if (e.ok) return e.texto;
+    // 28/10: o texto barrado fica registrado — sem ele não dá para saber por que a análise não passou
+    problemas.push(`trava barrou (${e.motivo}): ${t}`);
+    return null;
+  };
+  const final = (t: string) => comLink(deQuando() + polir(t), d.painelUrl, linkFinal());
   const conferirTexto = async (t: string) => {
-    const v = await d.conferir!({ groq: d.groq, modelos: modeloConferente(modelo, d.modelos ?? []), pergunta: comCitada(p, conta), dados: resultados, resposta: t, aoEsperar });
+    const v = await d.conferir!({ groq: d.groq, modelos: modeloConferente(modelo, d.modelos ?? []), pergunta: comCitada(p), fatos, resposta: t, aoEsperar });
     tokensConferente += v.tokens;
     problemas.push(...v.problemas);
     return v;
   };
-  // o que vai quando a análise não passa: sem dado de ferramenta para montar, não arrisca texto com número não conferido.
-  // 29/10: um só para a trava e o conferente (a segura do conferente só montava ferramenta do painel, e o diário
-  //        reprovado virava "Não consegui responder"). `comTexto`: o modelo escreveu algo (a explicação substitui)
-  const montadoSeguro = (comTexto: boolean): string | null => {
-    // 27/10: a explicação barrada (um "fecha em" no lugar do outro…) vira as frases prontas da conta;
-    // 28/10: só quando a situação é a única ferramenta (com a compra junto, a resposta da compra sumia)
-    //        com a consulta do dia a dia junto (o que puxou o ritmo), ela vem depois das frases
+  // o que vai quando a análise não passa (29/10: um só para a trava e o conferente)
+  const montadoSeguro = (): string | null => {
+    // a situação sozinha (ou com a consulta do que puxou o ritmo): as frases prontas da conta;
+    // 28/10: com outra ferramenta junto, a resposta dela sumia
     const sit = respondidas.get('situacao_mes');
-    if (comTexto && sit && Array.isArray(sit.explicacao) && [...respondidas.keys()].every((k) => k === 'situacao_mes' || k === 'consultar')) {
+    if (sit && Array.isArray(sit.explicacao) && !contas.length && [...respondidas.keys()].every((k) => k === 'situacao_mes' || k === 'consultar')) {
       const cons = respondidas.get('consultar');
       const extra = cons ? `\n\n${formatar('consultar', cons, d.painelUrl).replace(/\n\n👉 \S+$/, '')}` : '';
       return comLink(corrida(sit.explicacao) + extra, d.painelUrl, sit.link);
     }
-    // 28/10: explicando uma mensagem sem citar, a conta guardada da mais recente que tem conta (não a lista)
-    //        — só se a pergunta fala do diário ou a mais recente é ela ("o último alerta" não vira a conta do diário)
-    const ms: any[] = ultima?.nome === 'mensagens_do_zeca' ? ultima.dados?.mensagens ?? [] : [];
-    const comConta = /di[áa]rio/i.test(p.texto) || Array.isArray(ms.at(-1)?.explicacao)
-      ? [...ms].reverse().find((m) => Array.isArray(m.explicacao)) : null;
-    if (comTexto && comConta) return comLink(corrida(comConta.explicacao), d.painelUrl, '/');
-    if (ultima) return montadoDeTodas();
-    // 27/10: explicando uma mensagem citada, a conta dela já é a resposta
-    if (conta) return comLink(corrida(conta.explicacao), d.painelUrl, '/');
-    return null;
+    // 28/10: explicando uma mensagem sem citar, a conta guardada da mais recente ("o último alerta" não vira a do diário)
+    const guardada = ultima?.nome === 'mensagens_do_zeca' ? (ultima.dados?.mensagens ?? []).at(-1) : null;
+    if (conta && (!ultima || ultima.nome === 'mensagens_do_zeca')) return comLink(deQuando() + corrida(conta.explicacao), d.painelUrl, '/');
+    if (Array.isArray(guardada?.explicacao)) return comLink(corrida(guardada.explicacao), d.painelUrl, '/');
+    return ultima || contas.length ? montadoDeTodas() : null;
   };
   let modelo: string | null = null;
-  // 05/11: explicar o diário é sempre a mesma conta — o modelo inventava número, a trava barrava e ia a lista
-  //        montada (~10 mil tokens para nada). Agora a conta guardada vai direto, em texto corrido; "por quê" segue no modelo
-  if (EXPLICA.test(p.texto) && !PORQUE.test(p.texto)) {
-    const direto = conta && !conta.agora ? { explicacao: conta.explicacao, quando: null }
-      : !p.citada && /di[áa]rio/i.test(p.texto) ? await diarioGuardado(d) : null;
-    if (direto) {
-      ferramentas.push({ nome: 'mensagens_do_zeca', args: {}, ok: true });
-      const hoje = `${d.hoje.slice(8, 10)}/${d.hoje.slice(5, 7)}`;
-      const de = direto.quando && !direto.quando.startsWith(hoje) ? `Os números são do diário de ${direto.quando}.\n\n` : '';
-      return fimCom(comLink(de + corrida(direto.explicacao), d.painelUrl, '/'));
-    }
+  // 05/11: explicar o diário é sempre a mesma conta: a guardada vai direto, em texto corrido; "por quê" segue no modelo
+  if (EXPLICA.test(p.texto) && !PORQUE.test(p.texto) && conta && !conta.agora && (p.citada || doDiario)) {
+    ferramentas.push({ nome: 'mensagens_do_zeca', args: {}, ok: true });
+    return fimCom(comLink(deQuando() + corrida(conta.explicacao), d.painelUrl, '/'));
   }
   try {
     for (let rodada = 0; rodada < RODADAS; rodada++) {
@@ -290,40 +291,33 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
       tokens += r.tokens ?? 0;
       if (!r.toolCalls.length) {
         const texto = (r.content ?? '').trim();
-        // com mensagem citada, explicar sem ferramenta vale (os números passam pela trava contra o texto citado)
-        if (!ferramentas.length && !p.citada) return fimCom(SEM_FERRAMENTA, { modelo, semFerramenta: true });
-        // E2: proposta e lista são textos do sistema — o modelo não reescreve
+        if (!ferramentas.length && !fatos.length) return fimCom(SEM_FERRAMENTA, { modelo, semFerramenta: true });
+        // E2: proposta, lista e recusa são textos do sistema
         if (proposta) return fimCom(proposta, { modelo, svg: null });
         if (ultima?.dados?.lista) return fimCom(ultima.dados.lista, { modelo, svg: null });
-        // decisão (simular) e listas que o modelo resumia mal (faturas, contas): sempre o texto montado
-        if (ultima && SEMPRE_MONTADO.has(ultima.nome)) return fimCom(montadoDeTodas(), { modelo });
-        if (!texto || !respostaConfere(texto, resultados)) {
-          // 28/10: o texto barrado fica registrado — sem ele não dá para saber por que a análise não passou
-          if (texto) problemas.push(`trava barrou: ${texto}`);
-          const seguro = montadoSeguro(!!texto);
-          if (seguro) return fimCom(seguro, { modelo, trava: !!texto });
-          if (recusa) return fimCom(`⚠️ Não deu para lançar: ${recusa.replace(/\.+$/, '')}.`, { modelo });
-          return fimCom(FALHA, { modelo, erro: 'resposta sem dados conferidos' });
-        }
-        const comLinkFinal = (t: string) => (ultima ? comLink(t, d.painelUrl, linkFinal()) : t);
-        // 28/10 (fase 3): resposta do modelo com número passa pelo conferente; uma reescrita; depois a segura
-        if (!d.conferir || !TEM_NUMERO.test(texto)) return fimCom(comLinkFinal(polir(texto)), { modelo });
-        const v1 = await conferirTexto(texto);
-        if (v1.aprovado) { conferencia = 'aprovada'; return fimCom(comLinkFinal(polir(texto)), { modelo }); }
+        if (recusa) return fimCom(`⚠️ Não deu para lançar: ${recusa.replace(/\.+$/, '')}.`, { modelo, svg: null });
+        // 29/12 (item 5): consulta — o que o modelo escreveu é ignorado; a resposta é a do código
+        if (!analise) return ultima || contas.length ? fimCom(montadoDeTodas(), { modelo }) : fimCom(SEM_DADO, { modelo });
+        if (!fatos.length) return fimCom(SEM_DADO, { modelo });
+
+        const t1 = texto ? ligar(texto) : null;
+        if (!t1) return fimCom(montadoSeguro() ?? FALHA, { modelo, trava: !!texto, ...(montadoSeguro() ? {} : { erro: 'resposta sem fato citado' }) });
+        if (!d.conferir) return fimCom(final(t1), { modelo });
+        // 28/10 (fase 3): conferente; uma reescrita; depois a segura
+        const v1 = await conferirTexto(t1);
+        if (v1.aprovado) { conferencia = 'aprovada'; return fimCom(final(t1), { modelo }); }
         // sem conferente não há problema para corrigir: reescrever só gastaria cota na hora em que ela falta
-        const semConferente = v1.problemas.every((x) => x === INDISPONIVEL);
-        msgs.push({ role: 'assistant', content: texto });
-        msgs.push({ role: 'user', content: `O conferente apontou estes problemas:\n${problemas.map((x) => `- ${x}`).join('\n')}\nReescreva a resposta corrigindo só isso, com os mesmos dados.` });
-        // as mesmas ferramentas (o histórico tem chamadas delas); se ele chamar uma em vez de reescrever, vai a segura
-        const r2 = semConferente ? null : await d.groq.chat(msgs, ferramentasDe(grupos), { aoEsperar });
-        tokens += r2?.tokens ?? 0;
-        const texto2 = (r2?.content ?? '').trim();
-        if (texto2 && respostaConfere(texto2, resultados) && (await conferirTexto(texto2)).aprovado) {
-          conferencia = 'reescrita';
-          return fimCom(comLinkFinal(polir(texto2)), { modelo });
+        if (!v1.problemas.every((x) => x === INDISPONIVEL)) {
+          msgs.push({ role: 'assistant', content: texto });
+          msgs.push({ role: 'user', content: `O conferente apontou estes problemas:\n${v1.problemas.map((x) => `- ${x}`).join('\n')}\nReescreva a resposta corrigindo só isso, com os mesmos fatos citados por [[f1]] e sem escrever número.` });
+          // as mesmas ferramentas (o histórico tem chamadas delas); se ele chamar uma em vez de reescrever, vai a segura
+          const r2 = await d.groq.chat(msgs, ferramentasDe(grupos), { aoEsperar });
+          tokens += r2.tokens ?? 0;
+          const t2 = r2.content?.trim() ? ligar(r2.content.trim()) : null;
+          if (t2 && (await conferirTexto(t2)).aprovado) { conferencia = 'reescrita'; return fimCom(final(t2), { modelo }); }
         }
         conferencia = 'segura';
-        const corpo = montadoSeguro(true);
+        const corpo = montadoSeguro();
         if (!corpo) return fimCom(FALHA, { modelo, erro: 'conferente reprovou e sem dado montável', svg: null });
         return fimCom(`${SEGURA}\n${corpo}`, { modelo });
       }
@@ -334,29 +328,30 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
         try { args = JSON.parse(t.args || '{}'); } catch { args = {}; }
         const jsonOk = /^\s*\{[\s\S]*\}\s*$/.test(t.args || '{}');
         const local = d.locais?.[t.nome];
-        if (local) {
+        // 29/12: a conta só aceita número que veio de ferramenta, da pergunta ou da conversa
+        const soltos = t.nome === 'calcular' ? operandosSemOrigem(String(args.expressao ?? ''), [...resultados, ...fatos, p.texto, p.citada, ...d.contexto.flatMap((c) => [c.pergunta, c.resposta])]) : [];
+        if (soltos.length) {
+          res = { ok: false, dados: { erro: `número sem origem: ${soltos.join(', ')}; use só os que as ferramentas devolveram ou os da pergunta` } };
+        } else if (local) {
           res = jsonOk ? await local(args).catch((e) => ({ ok: false, dados: { erro: String(e) } })) : { ok: false, dados: { erro: 'argumentos inválidos' } };
         } else {
           const caminho = jsonOk ? caminhoDa(t.nome, args, p.pessoa) : null;
           res = caminho ? await d.painel(caminho).catch((e) => ({ ok: false, dados: { erro: String(e) } })) : { ok: false, dados: { erro: 'ferramenta ou argumentos inválidos' } };
         }
         ferramentas.push({ nome: t.nome, args, ok: res.ok });
-        if (res.ok) {
-          resultados.push(res.dados);
-          // 28/10: a calculadora é dado para a trava, não resposta — virando a "última" o montado saía "Não sei responder isso"
-          if (t.nome !== 'calcular') ultima = { nome: t.nome, dados: res.dados };
-          if (!d.locais?.[t.nome]) { respondidas.delete(t.nome); respondidas.set(t.nome, res.dados); }
-        }
+        if (res.ok) guardar(t.nome, res.dados);
         if (res.ok && res.dados?.proposta) proposta = res.dados.proposta;
-        if (!res.ok && t.nome.startsWith('propor_') && typeof res.dados?.erro === 'string') recusa = res.dados.erro;
-        msgs.push({ role: 'tool', tool_call_id: t.id, content: JSON.stringify(res.dados) });
+        if (t.nome.startsWith('propor_')) recusa = !res.ok && typeof res.dados?.erro === 'string' ? res.dados.erro : null;
+        // no "por quê" o modelo recebe os fatos, não o dado cru; busca e proposta seguem com as refs
+        const emFatos = analise && res.ok && !/^(buscar_|propor_)/.test(t.nome);
+        msgs.push({ role: 'tool', tool_call_id: t.id, content: JSON.stringify(emFatos ? { fatos: numerar(fatosDe(t.nome, res.dados)) } : res.dados) });
       }
     }
     // rodadas esgotadas: responde com o que já tem (proposta primeiro)
     if (proposta) return fimCom(proposta, { modelo, svg: null });
     // E1-M5: não é "trava" (o modelo não escreveu texto para conferir): só o dado montado
     if (ultima?.dados?.lista) return fimCom(ultima.dados.lista, { modelo, svg: null });
-    return respondidas.size ? fimCom(montadoDeTodas(), { modelo }) : fimCom(FALHA, { modelo, erro: 'rodadas esgotadas sem dados' });
+    return ultima || contas.length ? fimCom(montadoDeTodas(), { modelo }) : fimCom(FALHA, { modelo, erro: 'rodadas esgotadas sem dados' });
   } catch (e) {
     if (e instanceof LimiteGroq) return fimCom(textoLimite(e), { modelo, erro: `limite do Groq (${e.diario ? 'diário' : 'por minuto'})`, svg: null });
     return fimCom(FALHA, { modelo, erro: e instanceof Error ? e.message : String(e), svg: null });

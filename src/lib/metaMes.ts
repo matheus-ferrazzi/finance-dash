@@ -2,12 +2,19 @@
 // débito e crédito, fora casa e dívida antiga — × a média dos meses fechados menos 10%. Uma conta só para o card da
 // home, a mensagem do Zeca e os alertas — os três nunca discordam.
 
-export interface EntradaMeta { meta: number | null; gasto: number; previstoFim: number; diaHoje: number; diasNoMes: number }
+export interface EntradaMeta {
+  meta: number | null; gasto: number; previstoFim: number; diaHoje: number; diasNoMes: number;
+  /** 29/12: o que ainda cai no mês sem escolha (parcelas já lançadas, consórcio, seguro): sai antes de dividir pelos dias */
+  comprometido?: number;
+  /** 29/12: gasto livre por dia até ontem (débito + crédito), a base do "ritmo" quando é a meta que limita */
+  ritmoDia?: number;
+}
 
 export interface EstadoMeta {
   meta: number; gasto: number; pct: number; falta: number; porDia: number; diasRestantes: number;
   previstoFim: number; acimaNoRitmo: number;
   situacao: 'dentro' | 'ritmo_passa' | 'passou_80' | 'estourou';
+  ritmoDia?: number;
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -22,8 +29,9 @@ export function estadoMeta(e: EntradaMeta): EstadoMeta | null {
   return {
     meta: r2(e.meta), gasto: r2(e.gasto), pct, falta: r2(falta),
     // hoje também é dia de gastar (como o "dá pra gastar" do ritmo): no último dia, tudo o que falta
-    porDia: r2(falta / (diasRestantes + 1)), diasRestantes,
+    porDia: r2(Math.max(0, falta - Math.max(0, e.comprometido ?? 0)) / (diasRestantes + 1)), diasRestantes,
     previstoFim: r2(e.previstoFim), acimaNoRitmo: r2(Math.max(0, e.previstoFim - e.meta)), situacao,
+    ...(e.ritmoDia === undefined ? {} : { ritmoDia: r2(e.ritmoDia) }),
   };
 }
 
@@ -46,12 +54,25 @@ export function metaDaMedia(meses: readonly number[]): number | null {
  */
 export function previstoFimGastos(e: { gasto: number; livre: number; livreHoje?: number; parcelasRestantes: number; fixosFaltam: number; diaHoje: number; diasNoMes: number }): number {
   const diasRestantes = Math.max(0, e.diasNoMes - e.diaHoje);
-  // Z6 (22/10): pelos dias já fechados — o livre até ontem ÷ dias até ontem (de manhã, hoje ainda não tem gasto
-  // lançado e dividir por ele baixava o ritmo); dia 1 ou sem o livre de hoje separado: a conta antiga
-  const ritmo = e.livreHoje !== undefined && e.diaHoje > 1
+  return r2(e.gasto + e.parcelasRestantes + Math.max(0, e.fixosFaltam) + ritmoLivre(e) * diasRestantes);
+}
+
+/**
+ * 29/12: os travados (consórcio, seguro, imposto, tarifa) que ainda caem no mês, por categoria. Já caiu tantas vezes quanto
+ * no mês passado: não falta nada, mesmo que tenha vindo abaixo da média ("média − o que saiu" inventava um resto a pagar).
+ */
+export function fixosQueFaltam(cs: readonly { media: number; pago: number; vezes: number; vezesMesPassado: number }[]): number {
+  return r2(cs.reduce((s, c) => s + (c.vezes >= c.vezesMesPassado ? 0 : Math.max(0, c.media - c.pago)), 0));
+}
+
+/**
+ * Z6 (22/10): pelos dias já fechados — o livre até ontem ÷ dias até ontem (de manhã, hoje ainda não tem gasto
+ * lançado e dividir por ele baixava o ritmo); dia 1 ou sem o livre de hoje separado: a conta antiga.
+ */
+export function ritmoLivre(e: { livre: number; livreHoje?: number; diaHoje: number }): number {
+  return e.livreHoje !== undefined && e.diaHoje > 1
     ? Math.max(0, e.livre - e.livreHoje) / (e.diaHoje - 1)
     : e.diaHoje > 0 ? Math.max(0, e.livre) / e.diaHoje : 0;
-  return r2(e.gasto + e.parcelasRestantes + Math.max(0, e.fixosFaltam) + ritmo * diasRestantes);
 }
 
 /**

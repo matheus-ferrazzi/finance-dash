@@ -2,7 +2,7 @@ import { getDiagnostico, Resp } from '@/lib/queries';
 import { brl, traduzCategoria } from '@/lib/format';
 import { PageTitle, SectionTitle } from '../components/ui';
 import { SimuladorCorte } from '../components/SimuladorCorte';
-import { TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Tag } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,20 +25,19 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
     <div>
       <PageTitle
         title="Diagnóstico"
-        subtitle={`Baseado em ${d.mesRefLabel}, o último mês fechado — o mês atual ainda está correndo.`}
+        subtitle={`Baseado em ${d.mesRefLabel}, o último mês completo. O mês atual ainda não acabou.`}
       />
 
       {/* veredito: uma frase, não um painel */}
       <div className={`card mb-4 border-l-2 ${estourou ? 'border-l-despesa' : 'border-l-accent'}`}>
         <div className="text-sm text-muted">Em {d.mesRefLabel} você gastou</div>
         <div className={`mt-1 text-3xl font-semibold tnum money ${estourou ? 'text-despesa' : 'text-accent'}`}>
-          {d.pctGastoDaRenda.toFixed(0)}%
+          {brl(d.gasto)}
         </div>
         <div className="mt-1 text-sm text-muted">
-          do que entrou — <span className="tnum money">{brl(d.gasto)}</span> de{' '}
-          <span className="tnum money">{brl(d.renda)}</span>
+          e entraram <span className="tnum money">{brl(d.renda)}</span>: {estourou ? 'gastou mais do que entrou' : 'gastou menos do que entrou'}
           {maiorGrupo && (
-            <> · maior bloco: <b className="text-text">{maiorGrupo.emoji} {maiorGrupo.nome}</b>{' '}
+            <>. O que mais pesou foi <b className="text-text">{maiorGrupo.emoji} {maiorGrupo.nome}</b>{' '}
             <span className="tnum money">{brl(maiorGrupo.total)}</span></>
           )}
         </div>
@@ -46,7 +45,7 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
 
       {/* para onde vai cada R$100 */}
       <div className="card mb-4">
-        <SectionTitle>Para onde vai o que entra</SectionTitle>
+        <SectionTitle>De cada R$ 100 que entram, para onde vão</SectionTitle>
         <div className="space-y-2.5">
           {d.grupos.map((g) => (
             <div key={g.nome}>
@@ -57,7 +56,7 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
                 </span>
                 <span className="tnum text-muted">
                   <span className="money">{brl(g.total)}</span>
-                  <span className="ml-2 text-faint">{g.pctRenda.toFixed(0)}%</span>
+                  <span className="ml-2 text-faint">{g.pctRenda >= 0.5 ? `R$ ${g.pctRenda.toFixed(0)} de cada 100` : 'menos de R$ 1 de cada 100'}</span>
                 </span>
               </div>
               <div className="mt-1 h-1.5 w-full rounded-full bg-surface-3 overflow-hidden">
@@ -70,15 +69,14 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
           ))}
         </div>
         <p className="mt-3 text-xs text-faint">
-          Cinza = fixo (já comprometido). Âmbar = onde você tem escolha.
-          Travado: <span className="tnum money">{brl(d.travado)}</span> · sobra pra decidir:{' '}
-          <span className="tnum money">{brl(d.livre)}</span>
+          Em cinza, o que não dá para cortar de um mês para o outro: <span className="tnum money">{brl(d.travado)}</span>.
+          Em amarelo, o que dá para escolher: <span className="tnum money">{brl(d.livre)}</span>.
         </p>
       </div>
 
       {/* o que mudou */}
       <div className="card mb-4">
-        <SectionTitle>O que mudou (dia 1 ao {d.diaComparacao}, vs mês passado)</SectionTitle>
+        <SectionTitle>O que mudou do dia 1 ao {d.diaComparacao}, comparado com o mês passado</SectionTitle>
         {subiu.length === 0 && caiu.length === 0 ? (
           <p className="text-sm text-muted">Nada mudou de forma relevante até agora.</p>
         ) : (
@@ -91,7 +89,6 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
                 </span>
                 <span className="tnum text-despesa">
                   <span className="money">+{brl(v.delta)}</span>
-                  {v.pct != null && <span className="ml-1.5 text-faint">{v.pct > 0 ? '+' : ''}{v.pct.toFixed(0)}%</span>}
                 </span>
               </div>
             ))}
@@ -119,13 +116,12 @@ export default async function Diagnostico(props: { searchParams: Promise<{ resp?
       {d.semClassificacao.itens.length > 0 && (
         <div className="card mt-4">
           <div className="flex items-center gap-2 mb-3">
-            <HelpCircle size={15} className="text-faint" />
-            <SectionTitle>Gasto sem categoria clara</SectionTitle>
+            <Tag size={15} className="text-faint" />
+            <SectionTitle>Falta classificar</SectionTitle>
           </div>
           <p className="mb-3 text-xs text-muted">
-            <span className="tnum money">{brl(d.semClassificacao.total)}</span> em {d.mesRefLabel} que a Pluggy
-            não soube classificar — PIX e transferências soltas. Se tiver algo grande aqui que você reconhece,
-            vale categorizar pra parar de aparecer como buraco.
+            <span className="tnum money">{brl(d.semClassificacao.total)}</span> em {d.mesRefLabel} que o banco
+            mandou sem dizer o que foi, quase sempre Pix para uma pessoa. Quem reconhecer pode escolher a categoria em Gastos.
           </p>
           <div className="divide-y divide-border/60">
             {d.semClassificacao.itens.map((it, i) => (

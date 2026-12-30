@@ -80,7 +80,12 @@ export default async function Investimentos(props: { searchParams: Promise<{ res
             <tbody className="divide-y divide-border">
               {inv.map((i) => (
                 <tr key={i.id}>
-                  <td className="py-2.5 pr-3 max-w-[200px] truncate">{i.nome}</td>
+                  <td className="py-2.5 pr-3 max-w-[200px]">
+                    <div className="truncate">{i.nome}</div>
+                    {i.desde && (
+                      <div className="text-xs text-warn">O banco parou de informar. Valor de {i.desde.slice(8, 10)}/{i.desde.slice(5, 7)}.</div>
+                    )}
+                  </td>
                   <td className="py-2.5 pr-3 text-muted">{traduzInvest(i.tipo)}{i.subtipo ? ` · ${traduzInvest(i.subtipo)}` : ''}</td>
                   <td className="py-2.5 pr-3 text-muted">{i.banco}</td>
                   <td className="py-2.5 pr-3">{respBadge(i.responsavel)}</td>

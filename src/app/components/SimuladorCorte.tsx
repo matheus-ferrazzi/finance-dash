@@ -85,11 +85,11 @@ export function SimuladorCorte({
 
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div className="card-2 px-3 py-2.5">
-              <div className="text-[11px] text-muted">Economia/mês</div>
+              <div className="text-[11px] text-muted">Economiza por mês</div>
               <div className="mt-1 tnum money text-sm font-medium text-accent">+{brl(r.economia)}</div>
             </div>
             <div className="card-2 px-3 py-2.5">
-              <div className="text-[11px] text-muted">{mesSobraLabel ? `Sobra prevista de ${mesSobraLabel} passa a ser` : 'Sobra passa a ser'}</div>
+              <div className="text-[11px] text-muted">{mesSobraLabel ? `O que sobra em ${mesSobraLabel} passa a ser` : 'Sobra passa a ser'}</div>
               <div className={`mt-1 tnum money text-sm font-semibold ${r.novaSobra >= 0 ? 'text-accent' : 'text-despesa'}`}>
                 {brl(r.novaSobra)}
               </div>
@@ -98,12 +98,12 @@ export function SimuladorCorte({
 
           <p className="mt-3 text-xs text-faint">
             {r.mesesParaZerar != null ? (
-              <>Nesse ritmo você cobre o vermelho de <span className="tnum money">{brl(Math.abs(saldoProjetado))}</span> em{' '}
+              <>Assim, você cobre o vermelho de <span className="tnum money">{brl(Math.abs(saldoProjetado))}</span> em{' '}
               <b className="text-muted">{r.mesesParaZerar} {r.mesesParaZerar === 1 ? 'mês' : 'meses'}</b>.</>
             ) : r.novaSobra <= 0 ? (
-              'Mesmo com esse corte a conta não fecha — precisa mexer em mais de um lugar.'
+              'Mesmo com esse corte ainda falta dinheiro: precisa cortar em mais de um lugar.'
             ) : (
-              'Sobra positiva mantida.'
+              'Continua sobrando dinheiro.'
             )}
           </p>
         </div>

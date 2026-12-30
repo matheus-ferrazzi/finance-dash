@@ -18,7 +18,7 @@ export function LinhaVencimentos({ itens, resp }: { itens: Vencimento[]; resp: '
           <span className="min-w-0">
             <span className="text-sm">{v.vence ? ddmm(v.vence) : '—'} · {v.banco}</span>{resp === 'casal' && <> {respBadge(v.responsavel)}</>}
             <span className={`block text-[11px] ${v.situacao === 'atrasada' ? 'text-despesa' : 'text-faint'}`}>
-              {v.situacao === 'atrasada' ? 'em atraso' : v.situacao === 'fechada' ? 'fechada · a vencer' : `fecha ${ddmm(v.fecha!)} · parcial`}
+              {v.situacao === 'atrasada' ? 'em atraso, o banco cobra juros' : v.situacao === 'fechada' ? 'já fechou, falta pagar' : `fecha ${ddmm(v.fecha!)}, ainda pode subir`}
             </span>
           </span>
           <span className={`shrink-0 text-sm tnum money ${v.situacao === 'atrasada' ? 'text-despesa' : ''}`}>{brl(v.valor)}</span>

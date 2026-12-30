@@ -24,6 +24,16 @@ export function ehAtraso(descricao: string, categoria: string | null): boolean {
   return PALAVRAS_ATRASO.some((p) => d.includes(p));
 }
 
+/** 29/12: o custo do atraso (juros, multa, encargos). "Saldo em atraso" é a fatura anterior rolada: principal, não juros. */
+export function ehEncargo(descricao: string, categoria: string | null): boolean {
+  return ehAtraso(descricao, categoria) && !ehSaldoRolado(descricao);
+}
+
+const SALDO_ROLADO = 'SALDO EM ATRASO';
+/** 29/12: a fatura anterior que rolou para esta; ninguém pagou nem comprou nada com ela. */
+export const ehSaldoRolado = (descricao: string): boolean => semAcento(descricao).includes(SALDO_ROLADO);
+export const sqlSaldoRolado = (desc = 'descricao'): string => `(upper(COALESCE(${desc}, '')) LIKE '%${SALDO_ROLADO}%')`;
+
 /**
  * 17/10: ehDivida || ehAtraso em SQL, das mesmas listas (a meta de gastos tira a dívida antiga no banco). As palavras
  * só têm letra, ponto e espaço: nada que o ILIKE trate como curinga.
@@ -216,10 +226,10 @@ export function avaliarTrilha(d: DadosTrilha): Trilha {
   }
   const mesAtraso = ultAtraso ? addMonths(ultAtraso, MESES_ATRASO) : null;
   const q1 = f1ok ? null
-    : !sobraOk && !mesSobra ? 'pela previsão, não acontece em 24 meses'
+    : !sobraOk && !mesSobra ? 'se nada mudar, não acontece nos próximos 24 meses'
     : mesLabel([mesSobra, mesAtraso].filter((x): x is string => !!x).sort().pop()!);
   const p1 = ultAtraso
-    ? `Houve juros ou conta negativa em ${mesLabel(ultAtraso)}: pagar a fatura inteira e não deixar a conta negativa.`
+    ? `Pagar a fatura inteira e não deixar a conta negativa. Em ${mesLabel(ultAtraso)}, houve juros ou conta negativa.`
     : d.textoMeta;
 
   // 2. nome limpo: as dívidas fora do banco que estão negativadas
@@ -246,7 +256,7 @@ export function avaliarTrilha(d: DadosTrilha): Trilha {
   // N18: o "quando" é pelo ritmo de hoje; o passo propõe outro ritmo — quando as datas diferem, dizer as duas bases
   const em12 = mesLabel(addMonths(mesAtual, 12));
   const p3 = f3ok ? 'Reserva completa: manter.'
-    : `${q3 && q3 !== em12 && q3 !== 'sem previsão' ? `No ritmo de hoje, ${q3}. ` : ''}Aplicar ${marcaDinheiro(Math.ceil(falta / 12))}/mês completa a reserva em ${em12}.`;
+    : `${q3 && q3 !== em12 && q3 !== 'sem previsão' ? `Guardando como hoje, ${q3}. ` : ''}Guardar ${marcaDinheiro(Math.ceil(falta / 12))} por mês completa a reserva em ${em12}.`;
 
   // 4. patrimônio
   const receita = d.passados.reduce((s, m) => s + m.receita, 0);
@@ -264,7 +274,7 @@ export function avaliarTrilha(d: DadosTrilha): Trilha {
       { n: 2, titulo: 'Nome limpo', status: st(2, f2ok), quando: q2, proximoPasso: p2 },
       { n: 3, titulo: 'Reserva de emergência', status: st(3, f3ok), quando: q3, proximoPasso: p3 },
       // F3 (d): o passo diz o % de hoje (a faixa do topo só mostra o passo)
-      { n: 4, titulo: 'Construir patrimônio', status: st(4, false), quando: null, proximoPasso: `Hoje: ${Math.round(pct * 100)}% do que entra vai para aplicação. Aplicar ${Math.round(metas.metaPatrimonio * 1000) / 10}% do que entra (${marcaDinheiro(receitaMedia * metas.metaPatrimonio)}/mês).` },
+      { n: 4, titulo: 'Construir patrimônio', status: st(4, false), quando: null, proximoPasso: `${pct < 0 ? 'Hoje sai mais dinheiro das aplicações do que entra.' : `Hoje, de cada R$ 100 que entram, R$ ${Math.round(pct * 100)} são guardados.`} A ideia é guardar R$ ${Math.round(metas.metaPatrimonio * 1000) / 10} de cada R$ 100, uns ${marcaDinheiro(receitaMedia * metas.metaPatrimonio)} por mês.` },
     ],
     reserva: { meta, aplicado: d.aplicado, ritmo, meses: metas.mesesReserva },
     patrimonio: { pct, meta: metas.metaPatrimonio },

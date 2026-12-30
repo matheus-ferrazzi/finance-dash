@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agruparDividas, avaliarTrilha, chaveDivida, ehAtraso, ehDivida, marcaDinheiro, mesesComContaNegativa, partesDoTexto, validarMeta, type DadosTrilha } from '../../src/lib/trilha';
+import { agruparDividas, avaliarTrilha, chaveDivida, ehAtraso, ehDivida, ehEncargo, marcaDinheiro, mesesComContaNegativa, partesDoTexto, validarMeta, type DadosTrilha } from '../../src/lib/trilha';
 
 describe('o que é dívida', () => {
   it('renegociação, parcelamento de fatura, empréstimo e financiamento são dívida', () => {
@@ -115,7 +115,7 @@ describe('avaliar a trilha', () => {
   it('previsão sem 3 sobras seguidas em 24 meses; menos de 3 meses fechados não cumpre', () => {
     const t = avaliarTrilha(dados({ passados: [], sobraPrevista: [{ mes: '2026-11', sobra: 1 }, { mes: '2026-12', sobra: -1 }, { mes: '2027-01', sobra: 1 }] }));
     expect(t.atual).toBe(1);
-    expect(t.fases[0].quando).toBe('pela previsão, não acontece em 24 meses');
+    expect(t.fases[0].quando).toBe('se nada mudar, não acontece nos próximos 24 meses');
     expect(t.sobra.cumpridos).toBe(0);
   });
 
@@ -151,7 +151,7 @@ describe('avaliar a trilha', () => {
     expect(t.atual).toBe(3);
     expect(t.reserva).toEqual({ meta: 1200, aplicado: 0, ritmo: 100, meses: 6 });
     expect(t.fases[2].quando).toBe('out/27');
-    expect(t.fases[2].proximoPasso).toContain('/mês completa a reserva em out/27');
+    expect(t.fases[2].proximoPasso).toContain(' por mês completa a reserva em out/27');
     const resgate = avaliarTrilha(dados({ aplicacaoMensal: [{ mes: '2026-09', valor: -50 }] }));
     expect(resgate.fases[2].quando).toBe('sem previsão');
   });
@@ -160,7 +160,7 @@ describe('avaliar a trilha', () => {
   it('N18: quando o ritmo de hoje e o "aplicando X/mês" dão datas diferentes, o passo diz as duas bases', () => {
     const t = avaliarTrilha(dados({ aplicacaoMensal: [{ mes: '2026-09', valor: 40 }] })); // 1200 / 40 = 30 meses
     expect(t.fases[2].quando).toBe('abr/29');
-    expect(t.fases[2].proximoPasso).toContain('No ritmo de hoje, abr/29.');
+    expect(t.fases[2].proximoPasso).toContain('Guardando como hoje, abr/29.');
     expect(t.fases[2].proximoPasso).toContain('completa a reserva em out/27');
   });
   it('reserva completa: fase 4 é a atual; % da renda aplicada; receita zero não quebra', () => {
@@ -182,8 +182,8 @@ describe('avaliar a trilha', () => {
 describe('valor dentro do texto (para o olho de esconder valores)', () => {
   it('o próximo passo marca o valor em vez de formatá-lo; as partes separam texto e valor', () => {
     const t = avaliarTrilha(dados());
-    expect(t.fases[2].proximoPasso).toBe(`Aplicar ${marcaDinheiro(100)}/mês completa a reserva em out/27.`);
-    expect(partesDoTexto(t.fases[2].proximoPasso)).toEqual(['Aplicar ', 100, '/mês completa a reserva em out/27.']);
+    expect(t.fases[2].proximoPasso).toBe(`Guardar ${marcaDinheiro(100)} por mês completa a reserva em out/27.`);
+    expect(partesDoTexto(t.fases[2].proximoPasso)).toEqual(['Guardar ', 100, ' por mês completa a reserva em out/27.']);
     expect(partesDoTexto('sem valor')).toEqual(['sem valor']);
     expect(partesDoTexto(`${marcaDinheiro(-12.5)} e ${marcaDinheiro(3)}`)).toEqual([-12.5, ' e ', 3]);
   });
@@ -211,7 +211,7 @@ describe('metas da trilha', () => {
     const t = avaliarTrilha(dados({ metas: { mesesReserva: 3, metaPatrimonio: 0.2 } }));
     expect(t.reserva).toMatchObject({ meta: 600, meses: 3 });
     expect(t.patrimonio.meta).toBe(0.2);
-    expect(t.fases[3].proximoPasso).toContain('Aplicar 20% do que entra');
+    expect(t.fases[3].proximoPasso).toContain('A ideia é guardar R$ 20 de cada R$ 100');
     expect(avaliarTrilha(dados()).reserva).toMatchObject({ meta: 1200, meses: 6 });
   });
   it('"não é dívida" não apaga atraso: a fase 1 continua aberta com juros', () => {
@@ -268,7 +268,7 @@ describe('pendências do F3 (auditoria 13/10)', () => {
 // F3 (d): na fase 4 a faixa do topo não dizia quanto já se aplica
 it('F3 (d): o próximo passo da fase 4 diz o % aplicado de hoje', () => {
   const t = avaliarTrilha(dados({ aplicado: 5000 }));
-  expect(t.fases[3].proximoPasso).toMatch(/^Hoje: 10% do que entra vai para aplicação\. /);
+  expect(t.fases[3].proximoPasso).toMatch(/^Hoje, de cada R\$ 100 que entram, R\$ 10 são guardados\. /);
 });
 
 // F4b (pendência): marcar "é dívida" num parcelamento comum marcava junto os outros de mesma descrição no banco
@@ -276,4 +276,15 @@ it('F4b: marca "é dívida" com o plano vale só para aquele parcelamento', () =
   const l = (data: string, parcelaTotal: number) => ({ descricao: 'LOJA X', categoria: 'Shopping', banco: 'B', forma: 'Crédito', data, valor: 50, parcelaTotal });
   const r = agruparDividas([l('2026-11-05', 3), l('2026-12-05', 3), l('2026-11-07', 5)], '2026-10-15', { nao: new Set(), sim: new Set(['loja x|B#3']) });
   expect(r.map((d) => [d.plano, d.restantes])).toEqual([[3, 2]]);
+});
+
+// 29/12: "Saldo em atraso" é a fatura anterior rolada (o principal), não juros; o diário o anunciava como juros de atraso
+describe('ehEncargo: só o custo do atraso, não o saldo rolado', () => {
+  it('juros, multa e encargos sim; saldo rolado não (mas segue como atraso, fora do consumo)', () => {
+    expect(ehEncargo('JUROS DE MORA', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('Multa de atraso', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('Saldo em atraso', 'Late payment and overdraft costs')).toBe(false);
+    expect(ehAtraso('Saldo em atraso', 'Late payment and overdraft costs')).toBe(true);
+    expect(ehEncargo('MERCADO', 'Groceries')).toBe(false);
+  });
 });

@@ -48,7 +48,7 @@ describe('texto da meta', () => {
     const { textoMetaAlvo } = await import('../../src/lib/meta');
     const brl = (v: number) => `R$ ${v}`;
     expect(textoMetaAlvo(4800, 6000, 'out/27', brl)).toBe('Para sair do vermelho até out/27: gastar até R$ 4800/mês no débito (R$ 1200 a menos que a média de hoje).');
-    expect(textoMetaAlvo(7000, 6000, 'out/27', brl)).toBe('No ritmo de hoje (R$ 6000/mês no débito) já sai do vermelho até out/27.');
+    expect(textoMetaAlvo(7000, 6000, 'out/27', brl)).toBe('Gastando como hoje (uns R$ 6000 por mês no débito), já sai do vermelho até out/27.');
     expect(textoMetaAlvo(null, 6000, 'out/27', brl)).toBe('Nem zerando o débito sai do vermelho até out/27.');
   });
   // N16 (auditoria 13/10): "1.000 a menos que a média" quando o último mês já foi abaixo da meta parecia um corte por fazer

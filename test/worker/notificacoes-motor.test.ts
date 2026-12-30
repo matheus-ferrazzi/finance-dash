@@ -229,7 +229,7 @@ describe('imagem (D2)', () => {
   // uma imagem órfã. Agora o texto (o que importa) vai primeiro e a imagem depois, opcional.
   it('D2-M2: texto longo: texto primeiro, imagem depois; imagem falhando não derruba o envio', async () => {
     const { reg } = registroFake(); const ordem: string[] = [];
-    const longo = async () => ({ ...(await diarioComSerie()), contas: Array.from({ length: 40 }, (_, i) => ({ nome: `Conta ${i} com nome comprido`, valor: 10, quando: 'hoje' as const })) });
+    const longo = async () => ({ ...(await diarioComSerie()), contas: [{ nome: 'Conta '.repeat(200), valor: 10, quando: 'hoje' as const }] });
     const canal = { enviar: async () => { ordem.push('texto'); }, enviarImagem: async (_p: Buffer, l: string) => { ordem.push(`imagem:${l}`); throw new Error('falhou'); } };
     const r = await rodarNotificacao('diario', { fontes: fontes({ diario: longo }), registro: reg, canais: { grupo: canal, matheus: null, telegram: null }, modo: 'real', renderizar: png });
     expect(ordem).toEqual(['texto', 'imagem:']);
@@ -262,10 +262,19 @@ describe('imagem (D2)', () => {
   });
   it('legenda acima de 1000 caracteres: imagem sem legenda e o texto em seguida', async () => {
     const c = canalComImagem(); const { reg } = registroFake();
-    const muitas = Array.from({ length: 40 }, (_, i) => ({ nome: `Conta numero ${i}`, valor: 10, quando: 'hoje' as const }));
+    const muitas = [{ nome: 'Conta '.repeat(200), valor: 10, quando: 'hoje' as const }];
     await rodarNotificacao('diario', { fontes: fontes({ diario: async () => ({ ...(await diarioComSerie()), contas: muitas }) }), registro: reg, canais: { grupo: c.canal, matheus: null, telegram: null }, modo: 'real', renderizar: png });
     expect(c.imagens[0][1]).toBe('');
     expect(c.textos).toHaveLength(1);
+  });
+  it('29/12: quando a meta limita o dia, o gráfico é o da meta (o do dinheiro mostraria outro número)', async () => {
+    const { reg } = registroFake();
+    const meta = { mesLabel: 'out/26', diasNoMes: 31, serie: [{ dia: 1, acumulado: 100 }],
+      estado: { meta: 1000, gasto: 100, pct: 10, falta: 900, porDia: 7, diasRestantes: 5, previstoFim: 900, acimaNoRitmo: 0, situacao: 'dentro' } };
+    const com = (limitadoPor: string) => async () => ({ ...(await diarioComSerie()), limite: { valor: 7, limitadoPor, ritmo: 5, acima: false }, meta });
+    const svg = async (l: string) => (await rodarNotificacao('diario', { fontes: fontes({ diario: com(l) }), registro: reg, canais: { grupo: null, matheus: null, telegram: null }, modo: 'dry-run', renderizar: png })).svg;
+    expect(await svg('meta')).toContain('combinado do mês');
+    expect(await svg('conta')).not.toContain('combinado do mês');
   });
   it('dry-run devolve o SVG e não renderiza', async () => {
     const { reg } = registroFake(); let chamou = false;
@@ -322,5 +331,24 @@ describe('links das mensagens e memória do alerta-meta', () => {
     };
     await rodar('alerta-meta', meta, reg);
     expect(linhas).toHaveLength(1);
+  });
+});
+
+// 29/12 (pedido do Matheus): o texto ficou mais simples, mas o gráfico continua onde ajuda
+describe('quais mensagens levam gráfico', () => {
+  const svgDe = async (bot: any, dados: unknown) => {
+    const { reg } = registroFake();
+    return rodarNotificacao(bot, { fontes: fontes({ [bot]: async () => dados }), registro: reg, canais: { grupo: null, matheus: null, telegram: null }, modo: 'dry-run' });
+  };
+  const mes = { mes: '2026-10', dia: 15, estado: null, total: 300, grupos: [{ nome: 'Mercado', emoji: '🛒', total: 200 }, { nome: 'Pet', emoji: '🐾', total: 100 }] };
+  const trilha = { trilha: { fase: 1, titulo: 'T', proximoPasso: 'P' } };
+  const desafio = { mes: '2026-10', grupo: 'Mercado', emoji: '🛒', media: 1100, meta: 1000, gasto: 500, pct: 50 };
+  it('resumo do mês: para onde foi o dinheiro; sem mensagem, sem gráfico', async () => {
+    expect((await svgDe('resumo-mes', mes)).svg).toContain('para onde foi o dinheiro');
+    expect(await svgDe('resumo-mes', { ...mes, dia: 2 })).toMatchObject({ texto: null, svg: null });
+  });
+  it('trilha: a barra do desafio; sem desafio, só texto', async () => {
+    expect((await svgDe('trilha', { ...trilha, desafio })).svg).toContain('desafio do mês');
+    expect((await svgDe('trilha', { ...trilha, desafio: null })).svg).toBeNull();
   });
 });

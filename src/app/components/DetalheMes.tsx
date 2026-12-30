@@ -42,7 +42,7 @@ export function DetalheMes(p: Props) {
                 <span className={`tnum money ${l.chave === 'entra' ? 'text-accent' : ''}`}>{l.chave === 'entra' ? '+' : '−'}{brl(l.total)}</span>
               </summary>
               <div className="mt-2 space-y-1">
-                {l.itens.length === 0 && <div className="text-xs text-faint">{l.chave === 'entra' ? 'nenhuma receita prevista' : 'nada previsto'}</div>}
+                {l.itens.length === 0 && <div className="text-xs text-faint">{l.chave === 'entra' ? 'nada para entrar' : 'nada para pagar'}</div>}
                 {l.itens.map((i, k) => (
                   <div key={k} className="flex justify-between gap-3 text-xs text-muted">
                     <span className="min-w-0 truncate first-letter:uppercase">{i.nome}{i.nota ? <span className="text-faint"> · {i.nota}</span> : null}</span>
@@ -52,8 +52,8 @@ export function DetalheMes(p: Props) {
               </div>
             </details>
           ))}
-          <div className="flex justify-between px-3.5 py-2.5 text-sm font-semibold"><span>Sobra do mês</span><span className={`tnum money ${cor(p.futuro.sobra)}`}>{brl(p.futuro.sobra)}</span></div>
-          <div className="flex justify-between px-3.5 py-2.5 text-sm"><span>Saldo no fim</span><span className={`tnum money font-medium ${cor(p.futuro.saldoFim)}`}>{brl(p.futuro.saldoFim)}</span></div>
+          <div className="flex justify-between px-3.5 py-2.5 text-sm font-semibold"><span>{p.futuro.sobra < 0 ? 'Falta no mês' : 'Sobra no mês'}</span><span className={`tnum money ${cor(p.futuro.sobra)}`}>{brl(Math.abs(p.futuro.sobra))}</span></div>
+          <div className="flex justify-between px-3.5 py-2.5 text-sm"><span>Na conta, no fim do mês</span><span className={`tnum money font-medium ${cor(p.futuro.saldoFim)}`}>{brl(p.futuro.saldoFim)}</span></div>
         </div>
       )}
 
@@ -70,7 +70,7 @@ export function DetalheMes(p: Props) {
             ))}
           </div>
           <div className="mt-3 flex justify-between border-t border-border pt-2 text-sm font-semibold">
-            <span>Fecha com</span><span className={`tnum money ${cor(p.atual.fechaCom)}`}>{brl(p.atual.fechaCom)}</span>
+            <span>{p.atual.fechaCom < 0 ? 'No fim do mês devem faltar' : 'No fim do mês deve ter na conta'}</span><span className={`tnum money ${cor(p.atual.fechaCom)}`}>{brl(Math.abs(p.atual.fechaCom))}</span>
           </div>
         </div>
       )}
@@ -78,7 +78,7 @@ export function DetalheMes(p: Props) {
       {p.passado && (
         <div className="card">
           <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 gap-y-2 text-sm">
-            <span /><span className="text-right text-[11px] text-muted">Previsto</span><span className="text-right text-[11px] text-muted">Real</span><span className="text-right text-[11px] text-muted">Diferença</span>
+            <span /><span className="text-right text-[11px] text-muted">Esperado</span><span className="text-right text-[11px] text-muted">O que foi</span><span className="text-right text-[11px] text-muted">Diferença</span>
             {p.passado.linhas.map((l) => (
               <Fragment key={l.chave}>
                 <span className={l.chave === 'saldo' ? 'font-semibold' : ''}>{l.titulo}</span>
@@ -101,7 +101,7 @@ export function DetalheMes(p: Props) {
               <div className="flex justify-between font-medium">
                 <span>Saldo no fim</span><span className={`tnum money ${cor(p.passado.saldoFim)}`}>{brl(p.passado.saldoFim)}</span>
               </div>
-              <p className="pt-1 text-[11px] text-faint">Transferências entre contas que não se anulam, aplicações, resgates e o que não passa pela conta (como conta da casa paga no cartão) mexem no saldo sem entrar na sobra.</p>
+              <p className="pt-1 text-[11px] text-faint">Dinheiro que só mudou de lugar (transferência, aplicação, resgate) e conta da casa paga no cartão mexem no saldo, mas não contam como sobra nem falta.</p>
             </div>
           ) : (
             <div className="mt-3 flex justify-between border-t border-border pt-2 text-sm">

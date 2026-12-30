@@ -39,6 +39,20 @@ export function corrigirCategoria(cat: string | null | undefined, desc: string |
   if (cat === 'Shopping' && /\bposto\b/.test(d)) return 'Gas stations';
   // TikTok Shop: a Pluggy põe "Internet" (a internet de casa vem em Telecommunications)
   if (cat === 'Internet' && d.includes('bytedance')) return 'Shopping';
+  // 29/12: no cartão ela vem como "Tiktok Shop", com "Internet" ou "Digital services" ("EBN*TIKTOK SH", nome cortado)
+  if ((cat === 'Internet' || cat === 'Digital services') && /tik ?tok ?sh/.test(d)) return 'Shopping';
+  // 29/12: a mesma perfumaria vinha como compra, saúde, bem-estar ou sem categoria. Drogaria e salão já saíram acima
+  if ((!cat || ['Outros', 'Services', 'Wellness', 'Healthcare'].includes(cat)) && /perfum|cosm[eé]tic|fikbella/.test(d)) return 'Shopping';
+  // 29/12 (2ª parte): a mesma loja vinha certa num banco (ou no Pix) e errada no outro — a loja manda, não o meio de pagamento
+  if (cat === 'Shopping' && /ped[aá]gio|\bauto ?ban\b/.test(d)) return 'Tolls and in vehicle payment';
+  if (cat === 'Shopping' && /\bautopass\b/.test(d)) return 'Public transportation';
+  if ((cat === 'Shopping' || cat === 'Food and drinks') && /p[aã]es e doces|hortifr[uú]t/.test(d)) return 'Groceries';
+  // hospedagem do site e do servidor: vinha como escola e como eletrônicos
+  if (/hostinger|itglobal|serverspace/.test(d)) return 'Digital services';
+  if (cat === 'Eating out' && /\bgames\b/.test(d)) return 'Gaming';
+  // capinha e afins em loja online: a Pluggy põe a categoria da conta de telefone
+  if (cat === 'Telecommunications' && /shopee|mercadolivre|aliexpress/.test(d)) return 'Shopping';
+  if ((!cat || cat === 'Outros') && /tattoo|tatuagem/.test(d)) return 'Services';
   // compra online paga por PIX: só aparece o intermediário de pagamento, com a categoria vaga "Services".
   // Só troca essa categoria vaga — o mesmo intermediário numa farmácia ou num restaurante fica como o banco mandou
   if (cat === 'Services' && INTERMEDIARIOS.some((p) => d.includes(p))) return 'Shopping';

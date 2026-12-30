@@ -29,7 +29,7 @@ export default async function Simulador(
   return (
     <div>
       <PageTitle title="Simulador"
-        subtitle="Se comprar isso agora, ou se a gente se mudar, algum mês vai para o vermelho? Olha os próximos 24 meses." />
+        subtitle="Se comprar isso agora, ou se a gente se mudar, vai faltar dinheiro em algum mês? A conta olha os próximos 24 meses." />
       <CenarioMudanca mudanca={mudanca} aluguelAtual={aluguelAtual} individual={resp !== 'casal'}
         resumo={mudando && mudanca ? resumoMudanca(semMudar, mudando, mudanca.mes) : null} mesMinimo={addMonths(atual, 1)} />
       <SimuladorPagina projecao={mudando ?? semMudar} saldoAtual={base.saldoContas.total} calib={calib} />

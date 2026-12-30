@@ -343,6 +343,8 @@ export interface ContaDoMes {
   sobraDiaADia: number; diasContandoHoje: number; dapraGastar: number;
   gastoDoRitmo: number; diasDoRitmo: number; ritmoPorDia: number; gastoNessePasso: number; nessePassoFechaEm: number;
   diaADiaPelaMedia: number; pelaMediaFechaEm: number;
+  /** 29/12: a conta da meta do mês, quando há meta (mensagens guardadas antes disso não têm) */
+  meta?: { meta: number; gasto: number; comprometido: number; porDia: number };
 }
 
 /**
@@ -356,6 +358,7 @@ export function explicacaoDaConta(c: ContaDoMes): string[] {
   const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}` : xs[0]);
   const ultimo = c.diasContandoHoje === 1;
   const dias = `${c.diasContandoHoje} dias (contando hoje)`;
+  const m = c.meta && c.meta.porDia < c.dapraGastar ? c.meta : null;
   return [
     `Origem: nas contas tem ${brl(c.saldoNasContas)}${c.aindaEntra > 0 ? ` e ainda entram ${brl(c.aindaEntra)} este mês` : ' e não entra mais nada este mês'}.`,
     saidas.length ? `Ainda saem ${juntar(saidas)}.` : 'Não falta pagar conta fixa, casa nem fatura este mês.',
@@ -363,6 +366,7 @@ export function explicacaoDaConta(c: ContaDoMes): string[] {
     c.sobraDiaADia <= 0 ? 'Dá pra gastar: a sobra não é positiva, então não dá pra gastar nada sem fechar no vermelho.'
       : ultimo ? `Dá pra gastar: é o último dia do mês, então a sobra toda, ${brl(c.dapraGastar)}, é de hoje.`
       : `Dá pra gastar: ${brl(c.sobraDiaADia)} divididos por ${dias} dá ${brl(c.dapraGastar)} por dia.`,
+    ...(m ? [`Meta: de ${brl(m.meta)} já foram ${brl(m.gasto)}${m.comprometido > 0 ? ` e ${brl(m.comprometido)} ainda vão ser cobrados até o fim do mês (parcelas e contas fixas)` : ''}; o que resta por ${ultimo ? 'hoje' : dias} dá ${brl(m.porDia)}${ultimo ? '' : ' por dia'}. É menor que o que cabe na conta, então é esse que vale.`] : []),
     `Ritmo: o dia a dia (débito e PIX, fora casa e fixos) somou ${brl(c.gastoDoRitmo)} em ${c.diasDoRitmo} dias, ${brl(c.ritmoPorDia)} por dia.`,
     `Nesse passo: ${brl(c.ritmoPorDia)} por dia ${ultimo ? 'hoje' : `em ${dias}`} são ${brl(c.gastoNessePasso)}; ${brl(c.sobraDiaADia)} menos isso fecha em ${brl(c.nessePassoFechaEm)}.`,
     `Pela média: pelo jeito que vocês costumam gastar no resto do mês, ainda saem ${brl(c.diaADiaPelaMedia)} no dia a dia; ${brl(c.sobraDiaADia)} menos isso fecha em ${brl(c.pelaMediaFechaEm)}.`,

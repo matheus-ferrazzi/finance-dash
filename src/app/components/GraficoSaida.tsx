@@ -28,7 +28,7 @@ export function GraficoSaida({ pontos }: { pontos: PontoSaida[] }) {
       {meta.length > 1 && (
         <>
           <polyline points={linha(meta)} fill="none" stroke="#4fd6a4" strokeWidth="2" strokeDasharray="5 4" />
-          <text x={x(meta[meta.length - 1].i)} y={y(meta[meta.length - 1].v) - 5} fill="#4fd6a4" fontSize="9" textAnchor="end">com a meta</text>
+          <text x={x(meta[meta.length - 1].i)} y={y(meta[meta.length - 1].v) - 5} fill="#4fd6a4" fontSize="9" textAnchor="end">gastando menos</text>
         </>
       )}
       {iHoje >= 0 && (

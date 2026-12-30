@@ -42,6 +42,17 @@ describe.skipIf(!url)('notificações no worker (integração)', () => {
     await pool.query(`UPDATE financas_notificacoes SET criado_em = now() - interval '11 minutes' WHERE bot = 'diario'`);
     expect(await reg.enviadoRecente('diario', 10)).toBe(false);
   });
+  it('29/12: enviadosHoje conta só o que saiu de verdade para o grupo, no dia de São Paulo', async () => {
+    const reg = new PgRegistroNotif(pool);
+    await pool.query(`DELETE FROM financas_notificacoes`);
+    const g = (bot: any, modo: any, enviado: boolean) => reg.gravar({ bot, modo, texto: 'x', enviado, erro: null, estado: null });
+    await g('diario', 'real', true); await g('aviso', 'real', true);
+    await g('aviso', 'real', false); await g('meta', 'sombra', false); await g('tecnico', 'real', true);
+    expect(await reg.enviadosHoje()).toBe(2);
+    await pool.query(`UPDATE financas_notificacoes SET criado_em = now() - interval '25 hours' WHERE bot = 'diario'`);
+    expect(await reg.enviadosHoje()).toBe(1);
+    await pool.query(`DELETE FROM financas_notificacoes`);
+  });
   it('C2: dry-run com o registro real não grava nada nem envia', async () => {
     const { rodarNotificacao } = await import('../../src/worker/notificacoes/motor');
     const reg = new PgRegistroNotif(pool);

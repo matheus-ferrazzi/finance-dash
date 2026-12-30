@@ -46,7 +46,7 @@ export function textoMetaAlvo(
   ultimoMes?: { label: string; valor: number },
 ): string {
   if (maxDebito === null) return `Nem zerando o débito sai do vermelho até ${alvoLabel}.`;
-  if (maxDebito >= mediaAtual) return `No ritmo de hoje (${brl(Math.round(mediaAtual))}/mês no débito) já sai do vermelho até ${alvoLabel}.`;
+  if (maxDebito >= mediaAtual) return `Gastando como hoje (uns ${brl(Math.round(mediaAtual))} por mês no débito), já sai do vermelho até ${alvoLabel}.`;
   const base = `Para sair do vermelho até ${alvoLabel}: gastar até ${brl(maxDebito)}/mês no débito (${brl(Math.round(mediaAtual - maxDebito))} a menos que a média de hoje).`;
   // N16: a média junta meses de gasto alto; o último mês fechado mostra se o corte já está acontecendo
   if (!ultimoMes) return base;

@@ -3,8 +3,11 @@
 // já o mantém, e a troca para real não repete avisos nem dispara o histórico.
 import type { Canal } from './canal';
 import { montarBackup, montarFatura, montarGasto, montarRitmo, montarSaude, type Bot } from './textos';
-import { montarDiario, montarAlertasMeta, montarMensal, montarMeta, montarSemanal, montarTecnico } from './textosD';
-import { graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoSemanal } from './graficos';
+import {
+  montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarResumoMes, montarSemanal, montarTecnico, montarTetos, montarTrilha, montarVence,
+} from './textosD';
+import { FALTA_CLASSIFICAR } from '../../lib/grupos';
+import { graficoDesafio, graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoResumoMes, graficoSemanal } from './graficos';
 import { paraPng } from './png';
 import { linkPara } from '../../lib/links';
 
@@ -16,6 +19,8 @@ export interface RegistroNotif {
   gravar(l: LinhaNotif): Promise<void>;
   /** C2: houve envio real com sucesso deste bot nos últimos `minutos` (trava entre comando manual e agendado) */
   enviadoRecente?(bot: Bot, minutos: number): Promise<boolean>;
+  /** 29/12: quantas mensagens já foram para o grupo hoje (dia de São Paulo) */
+  enviadosHoje?(): Promise<number>;
 }
 export type Fontes = { [b in Bot]: () => Promise<unknown> };
 export interface ResultadoNotif {
@@ -30,7 +35,19 @@ export interface ResultadoNotif {
  */
 export function destinoDe(bot: Bot): 'grupo' | 'matheus' | 'telegram' {
   if (bot === 'tecnico') return 'matheus';
-  return bot === 'diario' || bot === 'semanal' || bot === 'mensal' || bot === 'meta' || bot === 'alerta-meta' || bot === 'gasto' ? 'grupo' : 'telegram';
+  return GRUPO.includes(bot) ? 'grupo' : 'telegram';
+}
+export const GRUPO: readonly Bot[] = ['diario', 'semanal', 'mensal', 'meta', 'alerta-meta', 'gasto', 'aviso', 'vence', 'tetos', 'trilha', 'mes-novo', 'resumo-mes'];
+
+/** 29/12: até 4 mensagens por dia no grupo; as programadas sempre saem, estes três usam as vagas que sobram */
+const LIMITE_DIA = 4;
+const POR_VAGA: readonly Bot[] = ['aviso', 'alerta-meta', 'gasto'];
+/** Quantas mensagens já podem ter saído para um aviso ainda caber: guarda as do meio-dia e a das 17h que faltam. */
+export function vagasParaAviso(agora: Date): number {
+  const s = new Date(agora.getTime() - 3 * 3600000); // São Paulo (sem horário de verão)
+  const h = s.getUTCHours(), dow = s.getUTCDay(), dia = s.getUTCDate();
+  const meioDia = h < 12 ? Number([1, 2, 3, 5].includes(dow) || (dow === 4 && dia > 3)) + Number(dia === 1 || dia === 2) : 0;
+  return LIMITE_DIA - meioDia - (h < 17 ? 1 : 0);
 }
 export interface Canais { grupo: Canal | null; matheus: Canal | null; telegram: Canal | null }
 
@@ -49,10 +66,24 @@ function montar(bot: Bot, dados: any, estado: any, painel: string): Montada {
   const url = (tela: Parameters<typeof linkPara>[0], mes?: string) => base + linkPara(tela, mes ? { mes } : {}, '');
   switch (bot) {
     // 27/10: o diário não tem memória; o estado guarda a conta daquela hora, para o Zeca explicar a mensagem depois
-    case 'diario': return { texto: montarDiario(dados, url('inicio')), estado: dados?.conta ? { conta: dados.conta } : null, svg: seguro(() => graficoDiario(dados)) };
+    case 'diario': return { texto: montarDiario(dados, url('inicio')), estado: dados?.conta ? { conta: dados.conta } : null, 
+      // 29/12: o gráfico segue o limite do texto — pela meta, o da meta
+      svg: seguro(() => (dados?.limite?.limitadoPor === 'meta' && dados.meta ? graficoMeta(dados.meta) : graficoDiario(dados))) };
     // N19: o link abre a semana da mensagem, não o mês. Z2 (23/10): no recorte do "dia a dia" (tipo=livre), o número da mensagem
-    case 'semanal': return { texto: montarSemanal(dados, { gastos: base + linkPara('gastos', { semana: dados?.semana?.inicio, tipo: 'livre' }, ''), trilha: url('trilha') }), estado: null, svg: seguro(() => graficoSemanal(dados)) };
+    case 'semanal': return { texto: montarSemanal(dados, base + linkPara('gastos', { semana: dados?.semana?.inicio, tipo: 'livre' }, '')), estado: null, svg: seguro(() => graficoSemanal(dados)) };
     case 'mensal': return { texto: montarMensal(dados, url('previsao', dados?.mes)), estado: null, svg: seguro(() => graficoMensal(dados)) };
+    // 29/12: um aviso por mensagem, com memória do que já foi dito
+    case 'aviso': return montarAviso(dados, estado, (a) => (a.tipo === 'falta_classificar' ? base + linkPara('gastos', { grupo: FALTA_CLASSIFICAR.nome }, '')
+      : a.tipo === 'fora_do_padrao' ? url('gastos') : a.tipo === 'negativo' || a.tipo === 'juros' ? url('inicio') : url('faturas')));
+    case 'vence': return { texto: montarVence(dados, url('contas')), estado: null };
+    case 'tetos': return { texto: montarTetos(dados, url('orcamento')), estado: null, svg: seguro(() => graficoOrcamento(dados?.orcamento ?? [])) };
+    case 'trilha': return { texto: montarTrilha(dados, url('trilha')), estado: null, svg: seguro(() => graficoDesafio(dados?.desafio)) };
+    case 'mes-novo': return { texto: montarMesNovo(dados, url('inicio')), estado: null };
+    // o gráfico responde "para onde foi", com o mesmo total do texto; o link abre onde ele está
+    case 'resumo-mes': {
+      const texto = montarResumoMes(dados, url('inicio'));
+      return { texto, estado: null, svg: texto ? seguro(() => graficoResumoMes(dados)) : null };
+    }
     case 'tecnico': return { texto: montarTecnico(dados), estado: null };
     case 'ritmo': return { texto: montarRitmo(dados), estado: null };
     // meta de gastos (débito + crédito desde 17/10) — andamento (sem memória) e alertas (memória do mês no estado)
@@ -105,7 +136,7 @@ export async function rodarNotificacao(
   bot: Bot,
   d: {
     fontes: Fontes; registro: RegistroNotif; canais: Canais; modo: 'sombra' | 'real' | 'dry-run'; painelUrl?: string;
-    renderizar?: Renderizar;
+    renderizar?: Renderizar; agora?: () => Date;
   },
 ): Promise<ResultadoNotif> {
   // sem canal para o destino não há como enviar: o que seria real vira sombra (registra, não envia)
@@ -141,6 +172,12 @@ export async function rodarNotificacao(
   // C2: o comando manual e o agendado no mesmo intervalo mandariam duas vezes
   if (modo === 'real' && (await d.registro.enviadoRecente?.(bot, 10))) {
     erro = 'já enviado nos últimos 10 min (comando manual e agendado juntos): não reenviado';
+    await d.registro.gravar({ bot, modo, texto: m.texto, enviado: false, erro, estado: null });
+    return { bot, modo, texto: m.texto, enviado: false, erro };
+  }
+  // 29/12: dia cheio — o aviso não sai e não avança a memória: a próxima rodada tenta de novo
+  if (modo === 'real' && POR_VAGA.includes(bot) && d.registro.enviadosHoje && (await d.registro.enviadosHoje()) >= vagasParaAviso((d.agora ?? (() => new Date()))())) {
+    erro = 'limite do dia: fica para a próxima rodada';
     await d.registro.gravar({ bot, modo, texto: m.texto, enviado: false, erro, estado: null });
     return { bot, modo, texto: m.texto, enviado: false, erro };
   }

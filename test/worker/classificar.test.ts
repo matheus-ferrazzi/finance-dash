@@ -136,6 +136,27 @@ describe('classificação pelo destino (13/11)', () => {
     expect(corrigirCategoria('Internet', 'PIX ENVIADO   BYTEDANCE BRASIL TECNOLOG')).toBe('Shopping');
     expect(corrigirCategoria('Internet', 'PROVEDOR FIBRA LTDA')).toBe('Internet');
   });
+  it('TikTok Shop no cartão vem como "Internet" ou "Digital services": é compra (29/12)', () => {
+    for (const d of ['Tiktok Shop', 'Tiktok Shop *Loja', 'Dl *Tiktok Shop Loja', 'EBN*TIKTOK SH', 'TikTok Shop *Tik BR 1/2'])
+      for (const c of ['Internet', 'Digital services']) expect(corrigirCategoria(c, d), `${c} ${d}`).toBe('Shopping');
+    // categoria específica fica; TikTok que não é a loja, também
+    expect(corrigirCategoria('Clothing', 'EBN    *TikTok Shop')).toBe('Clothing');
+    expect(corrigirCategoria('Digital services', 'TIKTOK ADS')).toBe('Digital services');
+  });
+  it('perfumaria e cosméticos vinham como saúde, bem-estar ou sem categoria: é compra (29/12)', () => {
+    for (const c of ['Wellness', 'Healthcare', 'Outros', 'Services', 'Shopping', null, undefined])
+      for (const d of ['COMPRA CARTAO DEB MC   04/04 LOJA COSMETICOS', 'Pagamento de Pix QR Code LOJA PERFUMARIA LTDA', 'PIX QRS FIKBELLA PE04/04', 'FIKBELLA PERFUM   SAO PAULO', 'LOJA DE COSMÉTICOS'])
+        expect(corrigirCategoria(c, d), `${c} ${d}`).toBe('Shopping');
+  });
+  it('drogaria com "perfumarias" no nome continua farmácia; salão continua bem-estar', () => {
+    expect(corrigirCategoria('Pharmacy', 'Pagamento de Pix QR Code LOJA DROGARIAS E PERFUMARIAS')).toBe('Pharmacy');
+    expect(corrigirCategoria('Pharmacy', 'LOJA PERFUMARIA')).toBe('Pharmacy');
+    expect(corrigirCategoria('Wellness', 'SALAO DE BELEZA E COSMETICOS')).toBe('Wellness');
+  });
+  it('compra sem categoria em perfumaria no cartão segue despesa', () => {
+    const d = 'FIKBELLA PERFUM          SAO PAULO    BR';
+    expect(classificar(corrigirCategoria(null, d), d, true, 'Crédito', 'Ariane')).toBe('despesa');
+  });
   it('delivery: Keeta (em qualquer forma de pagamento) e Zé Delivery', () => {
     expect(corrigirCategoria('Services', 'Transferência enviada|KEETA DELIVERY BRAZIL LTDA')).toBe('Food delivery');
     expect(corrigirCategoria('Eating out', 'Keetabr*Arcos Dourados')).toBe('Food delivery');
@@ -172,5 +193,37 @@ describe('classificação pelo destino (13/11)', () => {
     // entrada sem categoria no cartão continua estorno; no débito a regra antiga fica
     expect(classificar(null, 'CREDITO QUALQUER', false, 'Crédito', 'Ariane')).toBe('estorno');
     expect(classificar('Outros', 'ALGO', true, 'Débito', 'Ariane')).toBe('estorno');
+  });
+});
+
+// 29/12 (2ª parte): a mesma loja vinha com uma categoria no cartão e outra no Pix
+describe('a loja manda na categoria, não o meio de pagamento (29/12)', () => {
+  it('pedágio e bilhete de transporte no cartão de débito vêm como "Shopping"', () => {
+    for (const d of ['COMPRA CARTAO DEB MC   04/07 RODOANEL PEDAGIO', 'Compra no débito|AUTO BAN JUNDIAI', 'COMPRA CARTAO DEB MC   14/11 AUTO BAN'])
+      expect(corrigirCategoria('Shopping', d), d).toBe('Tolls and in vehicle payment');
+    expect(corrigirCategoria('Shopping', 'Compra no débito|AUTOPASS S.A*ATM TMOB')).toBe('Public transportation');
+    expect(corrigirCategoria('Shopping', 'AUTO BANCO PECAS')).toBe('Shopping');
+  });
+  it('padaria de bairro e hortifruti são mercado', () => {
+    for (const c of ['Shopping', 'Food and drinks']) expect(corrigirCategoria(c, 'Compra no débito|PAES E DOCES EXEMPLO')).toBe('Groceries');
+    expect(corrigirCategoria('Shopping', 'Compra no débito|HORTIFRUTI EXEMPLO')).toBe('Groceries');
+  });
+  it('hospedagem de site e servidor são serviço digital', () => {
+    expect(corrigirCategoria('School', 'Dl *Hostingercombr')).toBe('Digital services');
+    expect(corrigirCategoria('Electronics', 'Pagamento de Pix QR Code ITGLOBAL.COM BR')).toBe('Digital services');
+    expect(corrigirCategoria('Outros', 'SERVERSPACE')).toBe('Digital services');
+  });
+  it('loja de jogos que vem como restaurante é jogo; restaurante continua restaurante', () => {
+    expect(corrigirCategoria('Eating out', 'Pagamento de Pix QR Code EXEMPLO GAMES')).toBe('Gaming');
+    expect(corrigirCategoria('Eating out', 'RESTAURANTE EXEMPLO')).toBe('Eating out');
+  });
+  it('acessório de celular em loja online não é conta de telefone', () => {
+    expect(corrigirCategoria('Telecommunications', 'Shopee *Lojadecapa')).toBe('Shopping');
+    expect(corrigirCategoria('Telecommunications', 'Mercadolivre*Loja 1/2')).toBe('Shopping');
+    expect(corrigirCategoria('Telecommunications', 'OPERADORA EXEMPLO')).toBe('Telecommunications');
+  });
+  it('estúdio de tatuagem sem categoria (Neon) é serviço, o mesmo grupo da tatuagem paga por Pix', () => {
+    expect(corrigirCategoria(null, 'ESTILO TATTOO        SAO PAULO    BR')).toBe('Services');
+    expect(corrigirCategoria('Outros', 'ESTUDIO DE TATUAGEM')).toBe('Services');
   });
 });

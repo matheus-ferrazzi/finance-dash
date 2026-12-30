@@ -35,6 +35,11 @@ export const GRUPOS_GASTO: DefGrupo[] = [
   { nome: 'Educação', emoji: '📚', travado: false, cats: ['Online Courses', 'School', 'Education'] },
 ];
 
+/** 29/12: era "❓ Resto", que parecia erro. É o gasto cuja categoria não está em nenhum grupo (Pix a pessoa, compra sem categoria). */
+export const FALTA_CLASSIFICAR = { nome: 'Falta classificar', emoji: '🏷️' } as const;
+/** links de mensagens enviadas antes de 29/12 usam o nome velho */
+export const grupoAtual = (nome: string): string => (nome === 'Resto' ? FALTA_CLASSIFICAR.nome : nome);
+
 const POR_CATEGORIA = new Map(GRUPOS_GASTO.flatMap((g) => g.cats.map((c) => [c, g] as const)));
 
 export function grupoDaCategoria(cat: string): DefGrupo | null {
@@ -45,7 +50,7 @@ export interface GrupoGasto {
   nome: string; emoji: string; total: number; pctRenda: number; travado: boolean;
 }
 
-/** Soma o gasto por grupo; o que não tem grupo vira "Resto". Ordenado do maior para o menor. */
+/** Soma o gasto por grupo; o que não tem grupo vira "Falta classificar". Ordenado do maior para o menor. */
 export function agruparGastos(porCat: ReadonlyMap<string, number>, renda: number): GrupoGasto[] {
   const pct = (v: number) => (renda > 0 ? (v / renda) * 100 : 0);
   const totais = new Map<string, number>();
@@ -58,7 +63,7 @@ export function agruparGastos(porCat: ReadonlyMap<string, number>, renda: number
   const grupos: GrupoGasto[] = GRUPOS_GASTO
     .filter((g) => (totais.get(g.nome) ?? 0) > 0)
     .map((g) => ({ nome: g.nome, emoji: g.emoji, total: totais.get(g.nome)!, travado: g.travado, pctRenda: pct(totais.get(g.nome)!) }));
-  if (resto > 0) grupos.push({ nome: 'Resto', emoji: '❓', total: resto, travado: false, pctRenda: pct(resto) });
+  if (resto > 0) grupos.push({ ...FALTA_CLASSIFICAR, total: resto, travado: false, pctRenda: pct(resto) });
   return grupos.sort((a, b) => b.total - a.total);
 }
 
@@ -66,7 +71,7 @@ export function agruparGastos(porCat: ReadonlyMap<string, number>, renda: number
  *  em andamento são compromisso, não ritmo do dia a dia. */
 export const FIXO_DEBITO_CATS: string[] = GRUPOS_GASTO.find((g) => g.nome === 'Dívida e seguro')!.cats;
 
-export const GRUPOS_VALIDOS: string[] = [...GRUPOS_GASTO.map((g) => g.nome), 'Resto'];
+export const GRUPOS_VALIDOS: string[] = [...GRUPOS_GASTO.map((g) => g.nome), FALTA_CLASSIFICAR.nome];
 
 /** E3: só categorias de gasto (as dos grupos) — sem fatura, salário, investimento; gasto em dinheiro não pode cair nelas. */
 export const CATEGORIAS_GASTO: string[] = GRUPOS_GASTO.flatMap((g) => g.cats);
@@ -74,8 +79,9 @@ export const CATEGORIAS_GASTO: string[] = GRUPOS_GASTO.flatMap((g) => g.cats);
 /** Filtro de Gastos vindo da URL (?grupo= / ?tipo=livre). Valor desconhecido não filtra. */
 export function categoriaNoFiltro(cat: string, f: { grupo?: string | null; tipo?: string | null }): boolean {
   const g = grupoDaCategoria(cat);
-  if (f.grupo && GRUPOS_VALIDOS.includes(f.grupo)) {
-    if (f.grupo === 'Resto' ? g !== null : g?.nome !== f.grupo) return false;
+  const grupo = f.grupo ? grupoAtual(f.grupo) : null;
+  if (grupo && GRUPOS_VALIDOS.includes(grupo)) {
+    if (grupo === FALTA_CLASSIFICAR.nome ? g !== null : g?.nome !== grupo) return false;
   }
   if (f.tipo === 'livre' && g && (g.nome === 'Casa' || g.nome === 'Dívida e seguro')) return false;
   return true;

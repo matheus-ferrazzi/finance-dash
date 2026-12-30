@@ -78,7 +78,7 @@ describe('ajustes da trilha nos cartões (F4b)', () => {
     const h3 = renderToStaticMarkup(createElement(CartaoFase, { ...vazio, metasPadrao: { meses: false, patrimonio: true }, fase: trilha.fases[2], trilha }));
     expect(h3).toContain('ajustar meta');
     expect(h3).not.toContain('(padrão)');
-    expect(h3).toContain('6 × gasto travado');
+    expect(h3).toContain('É o que paga 6 meses do que não dá para cortar');
     const h4 = renderToStaticMarkup(createElement(CartaoFase, { ...vazio, fase: trilha.fases[3], trilha }));
     expect(h4).toContain('ajustar meta (padrão)');
   });

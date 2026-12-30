@@ -86,20 +86,19 @@ export default async function Faturas(
     <div className="md:grid md:grid-cols-2 md:items-start md:gap-4">
       <div>
       {aPagar > 0 && proxima ? (
-        <CardResposta pergunta="Próximo pagamento" valor={brl(aPagar)} tom={proxima.situacao === 'atrasada' ? 'ruim' : 'atencao'}
-          apoio={`${proxima.banco} (${proxima.responsavel}) ${proxima.situacao === 'atrasada' ? 'venceu' : 'vence'} ${dd(proxima.vence)}`
-            + (aCobrar.length > 1 ? ` · + ${aCobrar.length - 1} fatura(s)` : '')} />
+        <CardResposta pergunta={aCobrar.length > 1 ? 'Faturas para pagar' : 'Próximo pagamento'} valor={brl(aPagar)} tom={proxima.situacao === 'atrasada' ? 'ruim' : 'atencao'}
+          apoio={`${aCobrar.length > 1 ? `São ${aCobrar.length} faturas somadas. A primeira é a do ${proxima.banco} (${proxima.responsavel}), que` : `${proxima.banco} (${proxima.responsavel})`} ${proxima.situacao === 'atrasada' ? 'venceu' : 'vence'} em ${dd(proxima.vence)}.`} />
       ) : (
-        <CardResposta pergunta="Próximo pagamento" valor="R$ 0 agora" dinheiro={false}
-          complemento={emParte.length ? <span className="text-warn">nada vence agora</span> : <span className="text-accent">tudo pago</span>}
+        <CardResposta pergunta="Próximo pagamento" valor="Nada para pagar agora" dinheiro={false}
+          complemento={emParte.length ? undefined : <span className="text-accent">está tudo pago</span>}
           apoio={<>
             {emParte.map((p) => (
               <span key={`${p.banco}:${p.responsavel}`} className="block text-warn">
-                {`${p.banco} (${p.responsavel}): fatura de `}<span className="money">{brl(p.total)}</span>{' paga em parte ('}<span className="money">{brl(p.pago)}</span>
-                {'); '}<span className="money">{brl(p.resto)}</span>{' viraram parcelas — o custo está na Trilha'}
+                {`${p.banco} (${p.responsavel}): fatura de `}<span className="money">{brl(p.total)}</span>{', da qual foram pagos '}<span className="money">{brl(p.pago)}</span>
+                {'. Os outros '}<span className="money">{brl(p.resto)}</span>{' viraram parcelas (o custo delas está na Trilha).'}
               </span>
             ))}
-            As faturas que fecham agora já somam <span className="money">{brl(emCurso)}</span> (parcial — ainda pode entrar compra)
+            As próximas faturas já somam <span className="money">{brl(emCurso)}</span>, e ainda sobem se entrar compra nova.
           </>} />
       )}
 

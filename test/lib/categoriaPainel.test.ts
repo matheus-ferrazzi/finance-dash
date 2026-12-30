@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoriaEfetiva, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type RegraPainel } from '../../src/lib/categoriaPainel';
+import { categoriaEfetiva, nomeDaPessoa, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type RegraPainel } from '../../src/lib/categoriaPainel';
 
 const l = { id: 't1', descricao: 'PIX Padaria Pão Doce 12/03', contraparteDoc: '11122233344', categoriaBanco: 'Shopping', saida: true, forma: 'Débito', responsavel: 'Ariane' };
 const R = (id: number, tipo: RegraPainel['tipo'], chave: string, categoria: string): RegraPainel => ({ id, tipo, chave, categoria });
@@ -47,3 +47,30 @@ describe('nome da contraparte sem documento', () => {
   });
 });
 
+
+// 29/12: um banco mandou o CPF da mesma pessoa com dois dígitos diferentes e a regra por documento não a alcançou
+describe('regra por pessoa: pelo nome quando o documento não bate', () => {
+  const regra: RegraPainel = { id: 1, tipo: 'doc', chave: '11122233344', categoria: 'Gifts', nome: 'Transferência enviada|Fulana Exemplo Souza' };
+  const pix = (descricao: string, contraparteDoc: string | null) => ({ id: 'x', descricao, contraparteDoc, categoriaBanco: 'Transfer - PIX' });
+  it('o nome sai limpo do jeito de escrever de cada banco', () => {
+    for (const d of ['Transferência enviada|Fulana Exemplo Souza', 'Transferência enviada pelo Pix|Fulana Exemplo Souza', 'PIX ENVIADO   Fulana Exemplo Souza',
+      'Pix enviado Fulana Exemplo Souza', 'PIX ENVIADO - DES  Fulana Exemplo Souza 30/10 - DOCTO: 1', 'TRANSFERENCIA PIX - REM  Fulana Exemplo Souza 28/05 - DOCTO: 2', 'Fulana Exemplo Souza'])
+      expect(nomeDaPessoa(d), d).toBe('FULANA EXEMPLO SOUZA');
+  });
+  it('documento diferente e o mesmo nome completo: vale a regra', () => {
+    expect(categoriaEfetiva(pix('PIX ENVIADO - DES  Fulana Exemplo Souza 30/10 - DOCTO: 1', '11122233399'), [regra])).toEqual({ categoria: 'Gifts', origem: 'doc' });
+  });
+  it('banco que corta o nome: basta o começo, com pelo menos dois nomes e 12 letras', () => {
+    expect(categoriaEfetiva(pix('PIX ENVIADO   Fulana Exemplo Sou', '11122233399'), [regra]).origem).toBe('doc');
+    expect(categoriaEfetiva(pix('PIX TRANSF Fulana', '11122233399'), [regra]).origem).toBe('banco');
+  });
+  it('outra pessoa, compra no cartão com o mesmo nome e regra sem nome não casam', () => {
+    expect(categoriaEfetiva(pix('Pix enviado Fulana Exemplo Lima', '99988877766'), [regra]).origem).toBe('banco');
+    expect(categoriaEfetiva(pix('Compra no débito|Fulana Exemplo Souza', null), [regra]).origem).toBe('banco');
+    expect(categoriaEfetiva(pix('Pix enviado Fulana Exemplo Souza', '11122233399'), [{ ...regra, nome: undefined }]).origem).toBe('banco');
+  });
+  it('a regra do documento certo vence a do nome', () => {
+    const outra: RegraPainel = { id: 2, tipo: 'doc', chave: '11122233399', categoria: 'Services', nome: 'Pix enviado Fulana Exemplo Souza' };
+    expect(categoriaEfetiva(pix('Pix enviado Fulana Exemplo Souza', '11122233344'), [regra, outra]).categoria).toBe('Gifts');
+  });
+});

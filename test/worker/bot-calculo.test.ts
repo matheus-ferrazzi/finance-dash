@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { calcular } from '../../src/worker/bot/calculo';
-import { respostaConfere } from '../../src/worker/bot/trava';
 
 // 28/10 (fase 3): a calculadora do Zeca — ele não faz conta de cabeça
 describe('calcular', () => {
@@ -18,9 +17,5 @@ describe('calcular', () => {
       expect(r.ok, ruim).toBe(false);
       if (!r.ok) expect(typeof r.dados.erro).toBe('string');
     }
-  });
-  it('trava: o resultado vale como R$ e como %', () => {
-    expect(respostaConfere('🔥 R$ 7,05 por real que cabia; 14,33% acima', [{ expressao: 'x', resultado: 7.05 }, { expressao: 'y', resultado: 14.33 }])).toBe(true);
-    expect(respostaConfere('🔥 R$ 7,06', [{ expressao: 'x', resultado: 7.05 }])).toBe(false);
   });
 });

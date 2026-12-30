@@ -49,11 +49,11 @@ export function textoVeredito(
   mesLabel: (m: string) => string,
   dinheiro: (v: number) => string = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`,
 ): string {
-  if (!r.cabe && r.mesQueFura) return `Não cabe: pelo pior caso, ${mesLabel(r.mesQueFura)} vai para o vermelho por causa dela.`;
+  if (!r.cabe && r.mesQueFura) return `Não cabe: se as coisas apertarem, ${mesLabel(r.mesQueFura)} vai para o vermelho por causa dela.`;
   // cenário que já está no vermelho: "cabe" soaria como liberação — a compra só aprofunda o buraco
   // maisNegativo é o fundo da curva, não o primeiro mês no vermelho: dizer "no pior mês" para não confundir
-  if (r.maisNegativo) return `Atenção: já está no vermelho sem ela; no pior mês (${mesLabel(r.maisNegativo)}) a compra aprofunda o vermelho em ${dinheiro(r.aprofunda ?? 0)}.`;
-  return 'Cabe: nenhum mês vai para o vermelho por causa dela, nem pelo pior caso.';
+  if (r.maisNegativo) return `Atenção: já falta dinheiro mesmo sem ela. No pior mês (${mesLabel(r.maisNegativo)}), a compra faz faltar mais ${dinheiro(r.aprofunda ?? 0)}.`;
+  return 'Cabe: nenhum mês vai para o vermelho por causa dela, nem se as coisas apertarem.';
 }
 
 export type ErroPrevisao = { medio: number; n: number; lado: 'pessimista' | 'otimista' | 'misto' };
@@ -67,7 +67,7 @@ export function mancheteSaida(
   sai: { provavel: string | null; piorCaso?: string | null }, calibrada: boolean,
   passados: readonly { previsto: number; real: number }[], horizonte: number,
 ): { valor: string; tom: 'bom' | 'atencao' | 'ruim'; erro: ErroPrevisao | null } {
-  const frase = sai.provavel ? `sai em ${mesLabel(sai.provavel)}` : `não sai em ${horizonte} meses`;
+  const frase = sai.provavel ? `em ${mesLabel(sai.provavel)}` : `não sai nos próximos ${horizonte} meses`;
   const difs = passados.map((p) => p.real - p.previsto);
   const erro: ErroPrevisao | null = difs.length ? {
     medio: Math.round(difs.reduce((s, d) => s + Math.abs(d), 0) / difs.length),
@@ -75,5 +75,5 @@ export function mancheteSaida(
     lado: difs.every((d) => d > 0) ? 'pessimista' : difs.every((d) => d < 0) ? 'otimista' : 'misto',
   } : null;
   if (calibrada) return { valor: frase[0].toUpperCase() + frase.slice(1), tom: sai.provavel ? 'bom' : 'ruim', erro };
-  return { valor: `Pela média, ${frase}`, tom: sai.provavel ? 'bom' : 'atencao', erro };
+  return { valor: `Se nada mudar, ${frase}`, tom: sai.provavel ? 'bom' : 'atencao', erro };
 }

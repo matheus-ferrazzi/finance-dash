@@ -1,7 +1,7 @@
 import type { PluggyApi } from '../../src/worker/pluggy';
 import type { Repo } from '../../src/worker/repositorio';
 import type { LinhaBanco } from '../../src/worker/reconciliar';
-import type { Conta, Execucao, PluggyConta, PluggyItem, PluggyTransacao } from '../../src/worker/tipos';
+import type { Conta, Execucao, PluggyConta, PluggyInvestimento, PluggyItem, PluggyTransacao } from '../../src/worker/tipos';
 
 export function contaFake(p: Partial<Conta> = {}): Conta {
   return {
@@ -26,7 +26,8 @@ export class PluggyFake implements PluggyApi {
     return r;
   }
   async faturas() { return [{ id: 'b1', dueDate: '2026-10-10T00:00:00Z', totalAmount: 50 }]; }
-  async investimentos(itemId: string) { return [{ id: `inv-${itemId}`, itemId, balance: 10 }]; }
+  async investimentos(itemId: string): Promise<PluggyInvestimento[]> { return [{ id: `inv-${itemId}`, itemId, balance: 10 }]; }
+  async movimentosInvestimento(_itemId: string, _id: string): Promise<{ type: string; date: string; amount: number }[]> { return []; }
   async item(itemId: string) { return this.itens.get(itemId) ?? { id: itemId, lastUpdatedAt: '2026-10-09T00:00:00Z', nextAutoSyncAt: '2026-10-10T00:00:00Z' }; }
   async documentoTitular() { return '11111111111'; }
 }
@@ -55,6 +56,12 @@ export class RepoFake implements Repo {
   async upsertFaturasHistorico() { this.chamadas.push('upsertFaturasHistorico'); }
   async upsertSaldo() { this.chamadas.push('upsertSaldo'); }
   async upsertInvestimento() { this.chamadas.push('upsertInvestimento'); }
+  ativos: { id: string; nome: string; valor: number; visto: string }[] = [];
+  async investimentosAtivos() { return this.ativos; }
+  async marcarInvestimento(id: string, status: string) { this.chamadas.push(`marcarInvestimento ${id} ${status}`); }
+  creditos = 0;
+  creditosPedidos: string[][] = [];
+  async creditosDeResgate(banco: string, responsavel: string, desde: string) { this.creditosPedidos.push([banco, responsavel, desde]); return this.creditos; }
   async upsertItem(id: string) { this.chamadas.push(`upsertItem ${id}`); }
   async registrarSync(b: string, r: string) { this.chamadas.push(`registrarSync ${b} ${r}`); }
   async registrarExecucao(e: Execucao) { this.execucoes.push(e); }

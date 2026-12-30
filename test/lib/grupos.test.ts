@@ -61,7 +61,7 @@ describe('agruparGastos', () => {
     expect(agruparGastos(porCat, 1000)).toEqual([
       { nome: 'Mercado', emoji: '🛒', total: 500, travado: false, pctRenda: 50 },
       { nome: 'Pet', emoji: '🐾', total: 300, travado: false, pctRenda: 30 },
-      { nome: 'Resto', emoji: '❓', total: 200, travado: false, pctRenda: 20 },
+      { nome: 'Falta classificar', emoji: '🏷️', total: 200, travado: false, pctRenda: 20 },
       { nome: 'Compras', emoji: '🛍️', total: 150, travado: false, pctRenda: 15 },
     ]);
   });
@@ -91,6 +91,9 @@ describe('categoriaNoFiltro', () => {
   it('grupo: só categorias do grupo; Resto = sem grupo', () => {
     expect(categoriaNoFiltro('Groceries', { grupo: 'Mercado' })).toBe(true);
     expect(categoriaNoFiltro('Eating out', { grupo: 'Mercado' })).toBe(false);
+    expect(categoriaNoFiltro('Transfer - PIX', { grupo: 'Falta classificar' })).toBe(true);
+    expect(categoriaNoFiltro('Groceries', { grupo: 'Falta classificar' })).toBe(false);
+    // link antigo (mensagens já enviadas) continua valendo
     expect(categoriaNoFiltro('Transfer - PIX', { grupo: 'Resto' })).toBe(true);
     expect(categoriaNoFiltro('Groceries', { grupo: 'Resto' })).toBe(false);
   });

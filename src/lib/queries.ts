@@ -2,22 +2,23 @@ import { q, qComLimite, qw, writerPool } from './db';
 import type { LinhaBruta, PedidoConsulta } from './consulta';
 import { currentMonthSP, escaparLike, normalizeMes, mesLongo, mesLabel, currentDateSP } from './format';
 import {
-  agruparDividas, chaveDivida, ehAtraso, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso,
+  agruparDividas, chaveDivida, ehAtraso, ehEncargo, marcaDinheiro, mesesComContaNegativa, MESES_ATRASO, MESES_SOBRA, METAS_PADRAO, sqlDividaOuAtraso, sqlSaldoRolado,
   type ChaveMeta, type DadosTrilha, type MarcasDivida, type MetasTrilha,
 } from './trilha';
 import { debitoParaSairAte, textoMetaAlvo } from './meta';
-import { estadoMeta, metaDaMedia, previstoFimGastos } from './metaMes';
+import { saldoVelho } from './idadeDoSaldo';
+import { estadoMeta, fixosQueFaltam, metaDaMedia, previstoFimGastos, ritmoLivre, type EstadoMeta } from './metaMes';
 import { CARTAO_SEM_FATURA, CASA_CATS, DIVIDA_ANTIGA, FIXO_META, GASTO_META, PARCELA, SEM_ESPELHO, SO_ESPELHO_REAL, VALOR_GASTO } from './recorteGasto';
 export { CASA_CATS } from './recorteGasto';
-import { categoriaEfetiva, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
+import { categoriaEfetiva, mesmaPessoa, nomeSemDocumento, normalizarTexto, recalcular, sugerirTexto, type Origem, type RegraPainel, type TipoRegra } from './categoriaPainel';
 import { detectarAssinaturas, type Assinatura } from './assinaturas';
-import { agruparGastos, FIXO_DEBITO_CATS, grupoDaCategoria, type GrupoGasto } from './grupos';
+import { agruparGastos, FALTA_CLASSIFICAR, FIXO_DEBITO_CATS, grupoDaCategoria, type GrupoGasto } from './grupos';
 import { montarMes, padraoDe, type ResumoMes } from './contas';
 import { estimarDebito, REGRA_DEBITO, type MesDebito, type RegraDebito } from './debito';
 import { componentesPrevistos, type Componentes } from './backtest';
 import { calibrarValidada, doRegime, faixaMes, faixaMesCorrente, type Calibracao } from './faixa';
 import { saiDoVermelho } from './decisoes';
-import { situacaoFatura, type UltimaFatura } from './faturas';
+import { pagamentosEmTransito, situacaoFatura, type UltimaFatura } from './faturas';
 import { creditoPorVencimentoDe, ESTORNO_ABATE_FATURA, mediaMensalPorCategoria, sqlCiclosCartao, sqlMovimentosRenegociacao, sqlParcelasCompraPorMes, sqlSaldoAnterior } from './faturaPrevista';
 import { detectarRenegociacoes, doPlano, moverParcelasEncerradas, type MovReneg } from './renegociacao';
 import { periodoDaSemana } from './periodos';
@@ -235,6 +236,7 @@ export interface Fatura {
  * Cartões com a última fatura fechada (N4, auditoria 13/10). Uma função para tela, home, bot e lembrete:
  * pago = pagamentos que o próprio cartão registrou desde 10 dias antes do vencimento (19/10: cada linha conta —
  * a cópia do Nubank sai na ingestão desde o #42); parcelado = "Crédito de parcelamento" na mesma janela.
+ * 29/12: mais o que já saiu da conta e o cartão ainda não registrou (pagamentosEmTransito).
  */
 export async function getFaturas(resp: Resp, hoje: string = currentDateSP()): Promise<Fatura[]> {
   const r = rf(resp, 2);
@@ -258,8 +260,21 @@ export async function getFaturas(resp: Resp, hoje: string = currentDateSP()): Pr
       ORDER BY h.vencimento NULLS LAST, f.banco`,
     [hoje, ...r.p],
   );
+  // todos os cartões e pagamentos, sem o filtro de pessoa: quem paga nem sempre é o dono do cartão
+  const [cartoes, movs] = await Promise.all([
+    q<any>(`SELECT id_conta AS id, COALESCE(banco,'—') AS banco, responsavel FROM financas_faturas f
+             WHERE NOT EXISTS (SELECT 1 FROM pluggy_contas c WHERE c.account_id = f.id_conta AND NOT c.ativo)`),
+    q<any>(`SELECT forma_pagamento AS forma, COALESCE(banco,'—') AS banco, responsavel, COALESCE(descricao,'') AS descricao,
+                   valor::float8 AS valor, to_char(data_lancamento,'YYYY-MM-DD') AS data
+              FROM financas_lancamentos
+             WHERE classe = 'pagamento_fatura' AND data_lancamento > $1::date - 7 AND data_lancamento <= $1::date
+               AND ((forma_pagamento = 'Débito' AND tipo_movimento = 'Saída' AND ${SEM_ESPELHO})
+                 OR (forma_pagamento = 'Crédito' AND tipo_movimento = 'Entrada'))`, [hoje]),
+  ]);
+  const emTransito = pagamentosEmTransito(cartoes, movs.filter((m) => m.forma === 'Débito'), movs.filter((m) => m.forma === 'Crédito'), hoje);
   return rows.map((x) => {
-    const base = { total: Math.round(Number(x.total) * 100) / 100, pago: Number(x.pago), parcelado: Number(x.parcelado), vencimento: x.venc };
+    const chegando = x.venc ? (emTransito.get(x.id) ?? []).filter((p) => p.data >= addDays(x.venc, -10)).reduce((s, p) => s + p.valor, 0) : 0;
+    const base = { total: Math.round(Number(x.total) * 100) / 100, pago: Math.round((Number(x.pago) + chegando) * 100) / 100, parcelado: Number(x.parcelado), vencimento: x.venc };
     return {
       id: x.id, banco: x.banco, responsavel: x.responsavel,
       usado: Number(x.usado), limite: Number(x.limite), disponivel: Number(x.disponivel), fechamento: x.fechamento,
@@ -272,6 +287,8 @@ export interface Investimento {
   id: string; nome: string; tipo: string; subtipo: string;
   investido: number; atual: number; lucro: number; rent: number;
   banco: string; responsavel: string;
+  /** 29/12: o banco parou de informar este investimento; o valor é o da última leitura, deste dia */
+  desde: string | null;
 }
 export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
   const r = rf(resp, 1);
@@ -279,7 +296,8 @@ export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
     `SELECT id_investimento AS id, COALESCE(nome,'—') AS nome, COALESCE(tipo,'—') AS tipo,
             COALESCE(subtipo,'') AS subtipo, COALESCE(valor_investido,0) AS investido,
             COALESCE(valor_atual,0) AS atual, COALESCE(lucro_acumulado,0) AS lucro,
-            COALESCE(rentabilidade_anual,0) AS rent, COALESCE(banco,'—') AS banco, responsavel
+            COALESCE(rentabilidade_anual,0) AS rent, COALESCE(banco,'—') AS banco, responsavel,
+            CASE WHEN status = 'SEM_INFORMACAO' THEN to_char(atualizado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') END AS desde
      FROM financas_investimentos
      WHERE COALESCE(status,'ACTIVE') NOT IN ('CLOSED','TOTAL_WITHDRAWAL','WITHDRAWN') AND COALESCE(valor_atual,0) > 0${r.sql}
      ORDER BY valor_atual DESC`,
@@ -289,7 +307,7 @@ export async function getInvestimentos(resp: Resp): Promise<Investimento[]> {
     const investido = Number(x.investido), atual = Number(x.atual);
     return {
       id: x.id, nome: x.nome, tipo: x.tipo, subtipo: x.subtipo, banco: x.banco, responsavel: x.responsavel,
-      investido, atual, rent: Number(x.rent),
+      investido, atual, rent: Number(x.rent), desde: x.desde ?? null,
       lucro: atual > 0 && investido > 0 ? atual - investido : Number(x.lucro),
     };
   });
@@ -356,6 +374,15 @@ export async function getSyncStatus(): Promise<SyncStatus> {
   }));
   const oldestH = conns.length ? Math.max(...conns.map((c) => c.horas)) : 0;
   return { oldestH, conns };
+}
+
+/** 29/12: "Banco (Pessoa) de 27/12" quando uma conta corrente que entra no saldo está há mais de 24 h sem atualizar. */
+export async function getSaldoVelho(): Promise<string | null> {
+  const [{ conns }, contas] = await Promise.all([
+    getSyncStatus(),
+    q<any>(`SELECT DISTINCT banco, responsavel FROM financas_saldos WHERE COALESCE(tipo, 'CHECKING_ACCOUNT') = 'CHECKING_ACCOUNT'`),
+  ]);
+  return saldoVelho(conns.filter((c) => contas.some((x) => x.banco === c.banco && x.responsavel === c.responsavel)));
 }
 
 /**
@@ -803,7 +830,7 @@ export async function getPrevisaoResumo(resp: Resp): Promise<PrevisaoResumo> {
  * sobra = saldo + entra − contas − casa − faturas; dá pra gastar = sobra ÷ dias contando hoje;
  * ritmo = gasto do dia a dia ÷ dias; nesse passo = sobra − ritmo × dias contando hoje; pela média = sobra − dia a dia pela média.
  */
-export function contaDaPrevisao(p: PrevisaoResumo): ContaDoMes {
+export function contaDaPrevisao(p: PrevisaoResumo, meta?: { estado: EstadoMeta | null; comprometido: number } | null): ContaDoMes {
   const r2 = (v: number) => Math.round(v * 100) / 100;
   return {
     saldoNasContas: r2(p.saldoHoje), aindaEntra: r2(p.aindaEntra),
@@ -813,6 +840,8 @@ export function contaDaPrevisao(p: PrevisaoResumo): ContaDoMes {
     gastoNessePasso: r2(p.ritmoAtualDia * (p.diasRestantes + 1)),
     nessePassoFechaEm: fechaNoRitmo(p.sobraParaODiaADia, p.ritmoAtualDia, p.diasRestantes),
     diaADiaPelaMedia: r2(p.saiPorTipo.diaADiaPelaMedia), pelaMediaFechaEm: r2(p.fechaCom),
+    // 29/12: a meta entra na explicação quando é ela que limita o dia (explicacaoDaConta decide)
+    ...(meta?.estado ? { meta: { meta: meta.estado.meta, gasto: meta.estado.gasto, comprometido: r2(meta.comprometido), porDia: meta.estado.porDia } } : {}),
   };
 }
 
@@ -884,6 +913,16 @@ export async function getGastosMes(hoje: string = currentDateSP()) {
   };
 }
 
+/** 29/12: o mesmo gasto de getGastosMes (recorte da meta, até `hoje`), por categoria efetiva: os grupos somam o total da meta. */
+export async function getGastosMetaPorCategoria(hoje: string = currentDateSP()): Promise<Map<string, number>> {
+  const rows = await q<any>(
+    `SELECT COALESCE(categoria_efetiva(descricao, categoria, contraparte_doc), 'Outros') AS cat, SUM(${VALOR_GASTO})::float8 AS v FROM financas_lancamentos
+      WHERE ${GASTO_META} AND data_lancamento >= $1::date AND data_lancamento <= $2::date GROUP BY 1`,
+    [`${hoje.slice(0, 7)}-01`, hoje],
+  );
+  return new Map(rows.map((x) => [x.cat as string, Math.round(Number(x.v) * 100) / 100]));
+}
+
 /** Média mensal dos travados (FIXO_META) nos `n` meses fechados antes do mês de `hoje` (mês sem travado conta 0). */
 export async function getFixosMediaMes(hoje: string = currentDateSP(), n = 3): Promise<number> {
   const [r] = await q<any>(
@@ -892,6 +931,21 @@ export async function getFixosMediaMes(hoje: string = currentDateSP(), n = 3): P
     [`${addMonths(hoje.slice(0, 7), -n)}-01`, `${hoje.slice(0, 7)}-01`],
   );
   return Math.round((Number(r.v) / n) * 100) / 100;
+}
+
+/** 29/12: os travados que ainda faltam no mês (fixosQueFaltam), pela média dos `n` meses fechados e o que já caiu até `hoje`. */
+export async function getFixosFaltam(hoje: string = currentDateSP(), n = 3): Promise<number> {
+  const mes = `${hoje.slice(0, 7)}-01`;
+  const rows = await q<any>(
+    `SELECT categoria, COALESCE(SUM(${VALOR_GASTO}) FILTER (WHERE data_lancamento < $2::date), 0)::float8 AS antes,
+            COALESCE(SUM(${VALOR_GASTO}) FILTER (WHERE data_lancamento >= $2::date), 0)::float8 AS pago,
+            COUNT(*) FILTER (WHERE data_lancamento >= $2::date)::int AS vezes,
+            COUNT(*) FILTER (WHERE data_lancamento >= $3::date AND data_lancamento < $2::date)::int AS vezes_antes
+       FROM financas_lancamentos
+      WHERE ${GASTO_META} AND ${FIXO_META} AND data_lancamento >= $1::date AND data_lancamento <= $4::date GROUP BY 1`,
+    [`${addMonths(hoje.slice(0, 7), -n)}-01`, mes, `${addMonths(hoje.slice(0, 7), -1)}-01`, hoje],
+  );
+  return fixosQueFaltam(rows.map((x) => ({ media: Number(x.antes) / n, pago: Number(x.pago), vezes: x.vezes, vezesMesPassado: x.vezes_antes })));
 }
 
 /** Os `n` meses fechados antes do mês de `hoje`, do mais antigo ao mais recente, no recorte da meta (sem dado = 0). */
@@ -926,19 +980,22 @@ export async function getOrcamentoMes(hoje: string = currentDateSP()): Promise<{
  */
 export async function getMetaMes(hoje: string = currentDateSP()) {
   const mes = hoje.slice(0, 7), diaHoje = Number(hoje.slice(8, 10));
-  const [meses, g, orcamentoAntigo, fixosMedia, planoMes] = await Promise.all([
-    getGastosMesesFechados(hoje, 6), getGastosMes(hoje), getOrcamentoMes(hoje), getFixosMediaMes(hoje, 3), getPlanoDoMes(hoje),
+  const [meses, g, orcamentoAntigo, fixosMedia, planoMes, fixosFaltam] = await Promise.all([
+   
+    getGastosMesesFechados(hoje, 6), getGastosMes(hoje), getOrcamentoMes(hoje), getFixosMediaMes(hoje, 3), getPlanoDoMes(hoje), getFixosFaltam(hoje, 3),
   ]);
   // 13/11 (plano realista): com plano no mês, a meta é o dia a dia do plano + os travados (consórcio, seguro, imposto,
   // que este recorte também conta), e os "tetos" dos alertas são as metas dos grupos. Sem plano, a regra de antes
   const orcamento = planoMes ? planoMes.grupos.map((x) => ({ item: x.grupo, emoji: x.emoji, teto: x.meta, gasto: x.gasto })) : orcamentoAntigo;
+  // 29/12: parcelas já lançadas e travados que faltam saem do "por dia" — seguir o número tem que fechar na meta
+  const comprometido = Math.round((g.parcelasRestantes + fixosFaltam) * 100) / 100;
   const estado = estadoMeta({
     meta: planoMes ? Math.round((planoMes.diaADia + fixosMedia) * 100) / 100 : metaDaMedia(meses), gasto: g.gasto,
     previstoFim: previstoFimGastos({
-      gasto: g.gasto, livre: g.livre, livreHoje: g.livreHoje, parcelasRestantes: g.parcelasRestantes, fixosFaltam: fixosMedia - g.fixosMes,
+      gasto: g.gasto, livre: g.livre, livreHoje: g.livreHoje, parcelasRestantes: g.parcelasRestantes, fixosFaltam,
       diaHoje, diasNoMes: diasNoMes(mes),
     }),
-    diaHoje, diasNoMes: diasNoMes(mes),
+    diaHoje, diasNoMes: diasNoMes(mes), comprometido, ritmoDia: ritmoLivre({ livre: g.livre, livreHoje: g.livreHoje, diaHoje }),
   });
   // série acumulada dia a dia até hoje (16/10: o gráfico da meta); dia sem gasto repete o acumulado
   const serie: { dia: number; acumulado: number }[] = [];
@@ -946,7 +1003,7 @@ export async function getMetaMes(hoje: string = currentDateSP()) {
     soma += g.porDia.filter((p) => p.dia === d).reduce((t, p) => t + p.valor, 0);
     serie.push({ dia: d, acumulado: Math.round(soma * 100) / 100 });
   }
-  return { mes, mesLabel: mesLabel(mes), estado, orcamento, serie, diasNoMes: diasNoMes(mes), peloPlano: !!planoMes };
+  return { mes, mesLabel: mesLabel(mes), estado, comprometido, orcamento, serie, diasNoMes: diasNoMes(mes), peloPlano: !!planoMes };
 }
 
 /** O que de fato aconteceu num mês fechado, pelos mesmos componentes da previsão (teste contra o passado). */
@@ -1635,19 +1692,24 @@ export async function getTrilhaDados(hoje: string = currentDateSP(), baseCasal?:
 type Cli = { query: (t: string, p?: any[]) => Promise<{ rows: any[] }> };
 
 async function regrasDoPainel(c: Cli): Promise<RegraPainel[]> {
-  const { rows } = await c.query(`SELECT id, tipo, chave, categoria FROM financas_categoria_painel`);
-  return rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria }));
+  const { rows } = await c.query(`SELECT id, tipo, chave, categoria, nome FROM financas_categoria_painel`);
+  return rows.map((x) => ({ id: Number(x.id), tipo: x.tipo, chave: x.chave, categoria: x.categoria, nome: x.nome ?? null }));
 }
 
 /** Lançamentos que uma regra alcança: a mesma seleção na prévia, na gravação e ao apagar.
  *  Texto: filtrado aqui com normalizarTexto — a mesma normalização da precedência (no SQL, translate/upper
  *  não cobrem todo acento nem todo espaço, e prévia/apagar divergiriam do que o worker aplica). */
-async function alcance(c: Cli, tipo: TipoRegra, chave: string) {
+async function alcance(c: Cli, tipo: TipoRegra, chave: string, nome: string | null) {
   const colunas = `id_transacao, descricao, categoria, classe, COALESCE(categoria_banco, categoria) AS categoria_banco,
             contraparte_doc, tipo_movimento, forma_pagamento, responsavel`;
   if (tipo === 'texto') {
     const { rows } = await c.query(`SELECT ${colunas} FROM financas_lancamentos`);
     return rows.filter((r) => normalizarTexto(r.descricao ?? '').includes(chave));
+  }
+  // 29/12: a regra por pessoa também vale quando o banco manda outro documento para o mesmo nome (categoriaEfetiva)
+  if (tipo === 'doc' && nome) {
+    const { rows } = await c.query(`SELECT ${colunas} FROM financas_lancamentos`);
+    return rows.filter((r) => r.contraparte_doc === chave || mesmaPessoa(nome, r.descricao));
   }
   const { rows } = await c.query(
     `SELECT ${colunas} FROM financas_lancamentos WHERE ${tipo === 'lancamento' ? 'id_transacao' : 'contraparte_doc'} = $1`,
@@ -1676,8 +1738,8 @@ async function resolver(c: Cli, p: PedidoRegra): Promise<{ tipo: TipoRegra; chav
 }
 
 /** O que muda se `regras` passarem a valer, nos lançamentos que (tipo, chave) alcança. */
-async function planejar(c: Cli, tipo: TipoRegra, chave: string, regras: RegraPainel[]) {
-  const linhas = await alcance(c, tipo, chave);
+async function planejar(c: Cli, tipo: TipoRegra, chave: string, nome: string | null, regras: RegraPainel[]) {
+  const linhas = await alcance(c, tipo, chave, nome);
   return linhas
     .map((r) => ({ r, novo: recalcular(paraRegra(r), regras) }))
     .filter(({ r, novo }) => novo.categoria !== r.categoria || novo.classe !== r.classe);
@@ -1695,7 +1757,7 @@ export async function previaRegra(p: PedidoRegra): Promise<{
   const alvo = await resolver(writerPool, p);
   if ('erro' in alvo) return alvo;
   const outras = (await regrasDoPainel(writerPool)).filter((r) => !(r.tipo === alvo.tipo && r.chave === alvo.chave));
-  const muda = await planejar(writerPool, alvo.tipo, alvo.chave, [...outras, { id: Number.MAX_SAFE_INTEGER, tipo: alvo.tipo, chave: alvo.chave, categoria: p.categoria }]);
+  const muda = await planejar(writerPool, alvo.tipo, alvo.chave, alvo.nome, [...outras, { id: Number.MAX_SAFE_INTEGER, tipo: alvo.tipo, chave: alvo.chave, categoria: p.categoria, nome: alvo.nome }]);
   const porCategoria: Record<string, number> = {};
   for (const { r } of muda) porCategoria[r.categoria] = (porCategoria[r.categoria] ?? 0) + 1;
   // F4 (pendência): mudar a categoria pode mudar a classe (uma entrada "receita" vira "estorno"): a prévia diz
@@ -1719,7 +1781,7 @@ export async function salvarRegra(p: PedidoRegra): Promise<{ id: number; afetado
       [alvo.tipo, alvo.chave, p.categoria, alvo.nome],
     );
     const id = Number(rows[0].id);
-    const muda = await planejar(cli, alvo.tipo, alvo.chave, await regrasDoPainel(cli));
+    const muda = await planejar(cli, alvo.tipo, alvo.chave, alvo.nome, await regrasDoPainel(cli));
     await gravarMudancas(cli, muda);
     await cli.query(`UPDATE financas_categoria_painel SET afetados = $2 WHERE id = $1`, [id, muda.length]);
     await cli.query('COMMIT');
@@ -1738,9 +1800,9 @@ export async function apagarRegra(id: number): Promise<{ afetados: number } | nu
   try {
     await cli.query('BEGIN');
     await cli.query('SELECT pg_advisory_xact_lock(4207)'); // uma escrita de regra por vez
-    const { rows } = await cli.query(`DELETE FROM financas_categoria_painel WHERE id = $1 RETURNING tipo, chave`, [id]);
+    const { rows } = await cli.query(`DELETE FROM financas_categoria_painel WHERE id = $1 RETURNING tipo, chave, nome`, [id]);
     if (!rows[0]) { await cli.query('ROLLBACK'); return null; }
-    const muda = await planejar(cli, rows[0].tipo, rows[0].chave, await regrasDoPainel(cli));
+    const muda = await planejar(cli, rows[0].tipo, rows[0].chave, rows[0].nome ?? null, await regrasDoPainel(cli));
     await gravarMudancas(cli, muda);
     await cli.query('COMMIT');
     return { afetados: muda.length };
@@ -1881,7 +1943,7 @@ async function getDiaADiaPorGrupo(inicio: string, fimExcl: string): Promise<Reco
   for (const [cat, v] of Array.from(porCat)) {
     const g = grupoDaCategoria(cat);
     if (g?.travado) continue;
-    const nome = g?.nome ?? 'Resto';
+    const nome = g?.nome ?? FALTA_CLASSIFICAR.nome;
     out[nome] = Math.round(((out[nome] ?? 0) + v) * 100) / 100;
   }
   return out;
@@ -2186,7 +2248,7 @@ export async function getDividaEntre(inicio: string, fimExcl: string, resp: Resp
   const r = rf(resp, 3);
   const [x] = await q<any>(
     `SELECT COALESCE(SUM(valor), 0)::float8 AS v FROM financas_lancamentos
-     WHERE classe = 'despesa' AND ${DIVIDA_ANTIGA} AND data_lancamento >= $1::date AND data_lancamento < $2::date${r.sql}`,
+     WHERE classe = 'despesa' AND ${DIVIDA_ANTIGA} AND NOT ${sqlSaldoRolado()} AND data_lancamento >= $1::date AND data_lancamento < $2::date${r.sql}`,
     [inicio, fimExcl, ...r.p],
   );
   return Math.round(Number(x.v) * 100) / 100;
@@ -2221,7 +2283,7 @@ export async function getMaioresGastos(resp: Resp, inicio: string, fimExcl: stri
     [inicio, fimExcl, ...r.p],
   );
   return rows
-    .filter((x) => grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? 'Resto') === grupo)
+    .filter((x) => grupo === null || (grupoDaCategoria(x.categoria)?.nome ?? FALTA_CLASSIFICAR.nome) === grupo)
     .slice(0, limite)
     // sem CPF/CNPJ: a descrição vai para a Groq e para o grupo
     .map((x) => ({ data: x.data, valor: Math.round(Number(x.valor) * 100) / 100, descricao: nomeSemDocumento(x.descricao) ?? '(sem descrição)', pessoa: x.pessoa, categoria: x.categoria }));
@@ -2333,7 +2395,7 @@ export async function getDadosAvisos(hoje: string = currentDateSP()): Promise<Da
   ]);
   return {
     saldos: saldos.map((x) => ({ banco: x.banco, responsavel: x.responsavel, saldo: Number(x.saldo) })),
-    encargos: cand.filter((x) => ehAtraso(x.descricao ?? '', x.categoria)).map((x) => ({ banco: x.banco, responsavel: x.responsavel, valor: Number(x.valor) })),
+    encargos: cand.filter((x) => ehEncargo(x.descricao ?? '', x.categoria)).map((x) => ({ banco: x.banco, responsavel: x.responsavel, valor: Number(x.valor) })),
     orcamento: orc.map((x) => ({ item: x.item, emoji: x.emoji, teto: Number(x.teto), ateAnteontem: Number(x.ate_anteontem), ateOntem: Number(x.ate_ontem) })),
     foraDoPadrao: fora.map((x) => ({ descricao: nomeSemDocumento(x.descricao) ?? 'compra', valor: Number(x.valor), categoria: x.categoria, mediana: Number(x.mediana) })),
   };

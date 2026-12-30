@@ -15,6 +15,7 @@ export function GruposGastos({ grupos, total, titulo, hrefs, periodo }: {
 }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [todos, setTodos] = useState(false);
+  const comparado: Record<string, string> = { '⏫': 'bem mais que o normal', '⬆️': 'mais que o normal', '⬇️': 'menos que o normal', '⏬': 'bem menos que o normal' };
   const pct = (v: number) => (total > 0 ? Math.round((v / total) * 100) : 0);
   const visiveis = todos ? grupos : grupos.slice(0, 4);
   return (
@@ -33,6 +34,7 @@ export function GruposGastos({ grupos, total, titulo, hrefs, periodo }: {
               <span className="min-w-0">
                 <span className="text-sm">{g.emoji} {g.nome}</span>
                 <span className="block truncate text-[11px] text-faint">{g.cats.map(traduzCategoria).join(', ')}</span>
+                {g.seta && comparado[g.seta] && <span className="block text-[11px] text-muted">{comparado[g.seta]}</span>}
               </span>
               <span className="flex shrink-0 items-center gap-1.5 text-sm">
                 <span className="tnum money">{brl(g.total)}</span>

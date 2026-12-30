@@ -53,7 +53,8 @@ scp -q "$PACOTE" "$VPS:/root/deploy_$TS.tgz"
 rm -f "$PACOTE"
 
 etapa "na VPS"
-ssh "$VPS" ALVO="$ALVO" TS="$TS" MIGS="${MIGRACOES[*]:-}" 'bash -s' <<'REMOTO'
+# 30/12: o ssh junta os argumentos com espaço; sem o %q, "025 026" virava o comando "026"
+ssh "$VPS" ALVO="$ALVO" TS="$TS" MIGS="$(printf %q "${MIGRACOES[*]:-}")" 'bash -s' <<'REMOTO'
 set -euo pipefail
 . /root/.financas.env
 cd /root

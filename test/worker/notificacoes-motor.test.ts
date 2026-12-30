@@ -333,3 +333,22 @@ describe('links das mensagens e memória do alerta-meta', () => {
     expect(linhas).toHaveLength(1);
   });
 });
+
+// 29/12 (pedido do Matheus): o texto ficou mais simples, mas o gráfico continua onde ajuda
+describe('quais mensagens levam gráfico', () => {
+  const svgDe = async (bot: any, dados: unknown) => {
+    const { reg } = registroFake();
+    return rodarNotificacao(bot, { fontes: fontes({ [bot]: async () => dados }), registro: reg, canais: { grupo: null, matheus: null, telegram: null }, modo: 'dry-run' });
+  };
+  const mes = { mes: '2026-10', dia: 15, estado: null, total: 300, grupos: [{ nome: 'Mercado', emoji: '🛒', total: 200 }, { nome: 'Pet', emoji: '🐾', total: 100 }] };
+  const trilha = { trilha: { fase: 1, titulo: 'T', proximoPasso: 'P' } };
+  const desafio = { mes: '2026-10', grupo: 'Mercado', emoji: '🛒', media: 1100, meta: 1000, gasto: 500, pct: 50 };
+  it('resumo do mês: para onde foi o dinheiro; sem mensagem, sem gráfico', async () => {
+    expect((await svgDe('resumo-mes', mes)).svg).toContain('para onde foi o dinheiro');
+    expect(await svgDe('resumo-mes', { ...mes, dia: 2 })).toMatchObject({ texto: null, svg: null });
+  });
+  it('trilha: a barra do desafio; sem desafio, só texto', async () => {
+    expect((await svgDe('trilha', { ...trilha, desafio })).svg).toContain('desafio do mês');
+    expect((await svgDe('trilha', { ...trilha, desafio: null })).svg).toBeNull();
+  });
+});

@@ -7,7 +7,7 @@ import {
   montarAlertasMeta, montarAviso, montarDiario, montarMensal, montarMesNovo, montarMeta, montarResumoMes, montarSemanal, montarTecnico, montarTetos, montarTrilha, montarVence,
 } from './textosD';
 import { FALTA_CLASSIFICAR } from '../../lib/grupos';
-import { graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoSemanal } from './graficos';
+import { graficoDesafio, graficoDiario, graficoMensal, graficoMeta, graficoOrcamento, graficoResumoMes, graficoSemanal } from './graficos';
 import { paraPng } from './png';
 import { linkPara } from '../../lib/links';
 
@@ -77,10 +77,13 @@ function montar(bot: Bot, dados: any, estado: any, painel: string): Montada {
       : a.tipo === 'fora_do_padrao' ? url('gastos') : a.tipo === 'negativo' || a.tipo === 'juros' ? url('inicio') : url('faturas')));
     case 'vence': return { texto: montarVence(dados, url('contas')), estado: null };
     case 'tetos': return { texto: montarTetos(dados, url('orcamento')), estado: null, svg: seguro(() => graficoOrcamento(dados?.orcamento ?? [])) };
-    case 'trilha': return { texto: montarTrilha(dados, url('trilha')), estado: null };
+    case 'trilha': return { texto: montarTrilha(dados, url('trilha')), estado: null, svg: seguro(() => graficoDesafio(dados?.desafio)) };
     case 'mes-novo': return { texto: montarMesNovo(dados, url('inicio')), estado: null };
-    // sem gráfico de propósito: uma informação de cada vez; o link abre onde está o mesmo total
-    case 'resumo-mes': return { texto: montarResumoMes(dados, url('inicio')), estado: null };
+    // o gráfico responde "para onde foi", com o mesmo total do texto; o link abre onde ele está
+    case 'resumo-mes': {
+      const texto = montarResumoMes(dados, url('inicio'));
+      return { texto, estado: null, svg: texto ? seguro(() => graficoResumoMes(dados)) : null };
+    }
     case 'tecnico': return { texto: montarTecnico(dados), estado: null };
     case 'ritmo': return { texto: montarRitmo(dados), estado: null };
     // meta de gastos (débito + crédito desde 17/10) — andamento (sem memória) e alertas (memória do mês no estado)

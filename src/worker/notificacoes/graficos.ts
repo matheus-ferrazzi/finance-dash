@@ -74,7 +74,7 @@ export function graficoSemanal(r: ResumoSemanal): string | null {
 }
 
 /** Barras horizontais (até 6): valor = barra; ref (opcional) = traço; cor pela ref (vermelho acima, verde abaixo) ou cinza sem ref. */
-export function graficoBarras(titulo: string, itens: { nome: string; valor: number; ref?: number }[]): string | null {
+export function graficoBarras(titulo: string, itens: { nome: string; valor: number; ref?: number; cor?: string }[]): string | null {
   const gs = itens.filter((g) => g.valor > 0 || (g.ref ?? 0) > 0).slice(0, 6);
   if (!gs.length) return null;
   const max = Math.max(...gs.map((g) => Math.max(g.valor, g.ref ?? 0)), 1) * 1.15;
@@ -82,7 +82,7 @@ export function graficoBarras(titulo: string, itens: { nome: string; valor: numb
   const L = (v: number) => ((xf - xb) * v) / max;
   const corpo = [texto(40, 56, titulo, 24, SUAVE)];
   gs.forEach((g, i) => {
-    const y = topo + i * alt, cor = g.ref === undefined ? CINZA : g.valor > g.ref ? VERM : VERDE;
+    const y = topo + i * alt, cor = g.cor ?? (g.ref === undefined ? CINZA : g.valor > g.ref ? VERM : VERDE);
     corpo.push(
       // D2-M6: a área do rótulo cabe ~16 letras; o resto vira "…" (antes saía cortado no meio)
       texto(40, y + alt / 2 + 8, g.nome.length > 16 ? `${g.nome.slice(0, 15)}…` : g.nome, 22, TEXTO),
@@ -152,4 +152,35 @@ export function graficoMeta(r: { mesLabel: string; estado: EstadoMeta | null; se
 export function graficoOrcamento(itens: { item: string; emoji: string; teto: number; gasto: number }[]): string | null {
   const gs = [...itens].filter((o) => o.teto > 0).sort((a, b) => b.gasto / b.teto - a.gasto / a.teto);
   return graficoBarras('barra: o gasto · traço: o combinado', gs.map((o) => ({ nome: o.item, valor: o.gasto, ref: o.teto })));
+}
+
+/** 29/12: nomes curtos (até 16 letras) e do dia a dia para as barras do resumo do mês */
+const ROTULO: Record<string, string> = {
+  'Dívida e seguro': 'Seguro e imposto', 'Lazer e digital': 'Lazer', 'Falta classificar': 'Ainda sem nome',
+};
+
+/** 29/12: resumo do mês — para onde foi o dinheiro: até 6 barras que somam o total do texto, a maior em destaque. */
+export function graficoResumoMes(r: { total: number; grupos: { nome: string; total: number }[] }): string | null {
+  const gs = [...(r.grupos ?? [])].filter((g) => g.total > 0).sort((a, b) => b.total - a.total);
+  const mostra = gs.slice(0, gs.length > 6 ? 5 : 6);
+  const barras: { nome: string; valor: number; cor?: string }[] = mostra.map((g, i) => ({ nome: ROTULO[g.nome] ?? g.nome, valor: g.total, cor: i === 0 ? AMBAR : undefined }));
+  if (gs.length > 6) barras.push({ nome: 'Todo o resto', valor: r.total - mostra.reduce((s, g) => s + g.total, 0) });
+  return graficoBarras('para onde foi o dinheiro do mês', barras);
+}
+
+/** 29/12: desafio do mês — uma barra só, do zero até o limite; vermelha quando passa. */
+export function graficoDesafio(d: { grupo: string; meta: number; gasto: number } | null | undefined): string | null {
+  if (!d || !(d.meta > 0)) return null;
+  const larg = W - 80, max = Math.max(d.meta * 1.2, d.gasto), L = (v: number) => (larg * v) / max;
+  const cor = d.gasto > d.meta ? VERM : d.gasto >= d.meta * 0.8 ? AMBAR : VERDE;
+  const xl = 40 + L(d.meta), fim = xl > W / 2;
+  return svg([
+    texto(40, 56, `desafio do mês · ${d.grupo}`, 24, SUAVE),
+    texto(40, 130, `gastaram ${brlCurto(d.gasto)}`, 44, TEXTO, ' font-weight="bold"'),
+    `<rect x="40" y="200" width="${larg}" height="90" rx="12" fill="${GRADE}"/>`,
+    `<rect class="barra" x="${f(40)}" y="${f(200)}" width="${f(Math.max(4, L(Math.max(0, d.gasto))))}" height="90" rx="12" fill="${cor}"/>`,
+    `<line x1="${f(xl)}" y1="180" x2="${f(xl)}" y2="310" stroke="${TEXTO}" stroke-width="4"/>`,
+    texto(xl, 350, `limite ${brlCurto(d.meta)}`, 26, TEXTO, fim ? ' text-anchor="end"' : ''),
+    texto(40, 420, d.gasto > d.meta ? `passou ${brlCurto(d.gasto - d.meta)} do limite` : `faltam ${brlCurto(d.meta - d.gasto)} para o limite`, 28, cor),
+  ]);
 }

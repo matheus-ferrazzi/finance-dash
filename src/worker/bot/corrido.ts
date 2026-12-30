@@ -7,10 +7,11 @@ const REESCRITAS: [RegExp, string][] = [
   [/^Origem: nas contas tem (.+?)( e .+)$/, 'Nas contas vocês têm $1$2'],
   [/^Sobra para o dia a dia até o fim do mês: (.+?)\.$/, 'Então sobram *$1* para o dia a dia até o fim do mês.'],
   [/^Dá pra gastar: .+? divididos por (.+?) dá (.+?) por dia\.$/, 'Divididos por $1, dá $2 por dia.'],
+  [/^Meta: de (.+?) já foram /, 'Do combinado do mês, que é $1, já foram '],
   [/^Ritmo: o dia a dia/, 'Até agora o dia a dia'],
-  [/^Nesse passo: (.+?) por dia (.+?) são (.+?); .+? menos isso fecha em (.+?)\.$/, 'Se continuar nesse passo ($1 por dia), são $3 $2 e o mês fecha em $4.'],
+  [/^Nesse passo: (.+?) por dia (.+?) são (.+?); .+? menos isso fecha em (.+?)\.$/, 'Se continuar nesse passo ($1 por dia), são $3 $2, e o mês termina com $4 na conta.'],
   [/^Pela média: pelo jeito que vocês costumam gastar no resto do mês, ainda saem (.+?) no dia a dia; .+? menos isso fecha em (.+?)\.$/,
-    'Pelo jeito que vocês costumam gastar, o resto do mês ainda leva $1 no dia a dia, e aí fecha em $2.'],
+    'Pelo jeito que vocês costumam gastar, o resto do mês ainda leva $1 no dia a dia, e aí termina com $2 na conta.'],
 ];
 const ROTULO = /^[A-ZÀ-Úa-zà-ú ]{2,20}: /;
 

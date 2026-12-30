@@ -6,10 +6,12 @@ import { categoriaNoFiltro, grupoAtual, GRUPOS_VALIDOS } from '@/lib/grupos';
 import { linkPara } from '@/lib/links';
 import { brl, currentDateSP, mesLabel } from '@/lib/format';
 import { limiteDoDia } from '@/lib/limiteDoDia';
+import { hojeEmPalavras, reais } from '@/lib/emPalavras';
 import { addMonths } from '@/lib/previsao';
 import { ateODia, cabeNoMes, diaADia, gruposDoPeriodo, mediaPorGrupo, noCredito, separarDivida, type LancGasto } from '@/lib/gastosTela';
 import { CardResposta } from '../components/CardResposta';
 import { Elo } from '../components/Elo';
+import { Frase } from '../components/Frase';
 import { GruposGastos } from '../components/GruposGastos';
 import { PeriodoGastos } from '../components/PeriodoGastos';
 
@@ -64,15 +66,15 @@ export default async function Gastos(
   let topo: React.ReactNode;
   if (corrente && base) {
     const ritmo = computeRitmo(base, computeProjecao(base, 1)[0], hoje);
-    const limite = limiteDoDia(ritmo, metaMes?.estado);
+    const hojeTxt = hojeEmPalavras(limiteDoDia(ritmo, metaMes?.estado), metaMes?.estado?.falta);
     const gasto = base.mesCorrente.variavelJaGasto;
     const cabe = cabeNoMes(gasto, ritmo.sobraParaODiaADia);
     const pct = cabe > 0 ? Math.min(100, Math.round((gasto / cabe) * 100)) : 100;
     const tom = gasto > cabe ? 'ruim' : gasto >= 0.8 * cabe ? 'atencao' : 'neutro';
     topo = (
       <CardResposta pergunta={`Dia a dia (débito e PIX) em ${mesLabel(per.mesAnchor)}`} valor={brl(gasto)} tom={tom}
-        complemento={<>de <span className="money">{brl(cabe)}</span> que cabem</>}
-        apoio={<>Hoje dá pra gastar <span className="money">{brl(limite.valor)}</span> ({limite.limitadoPor === 'meta' ? 'pela meta' : 'pela conta'}) · gastando <span className="money">{brl(limite.ritmo)}</span>/dia</>}>
+        complemento="já foram este mês"
+        apoio={<><Frase texto={hojeTxt.frase} />{hojeTxt.ritmo && <> <Frase texto={hojeTxt.ritmo} /></>}</>}>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
           <div className={`h-full rounded-full ${tom === 'ruim' ? 'bg-despesa' : tom === 'atencao' ? 'bg-warn' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
         </div>
@@ -81,11 +83,11 @@ export default async function Gastos(
   } else if (porMes) {
     const media = meses.length ? meses.reduce((s, ls) => s + diaADia(ls), 0) / meses.length : 0;
     topo = <CardResposta pergunta={`Dia a dia (débito e PIX) em ${mesLabel(per.mesAnchor)}`} valor={brl(diaADia(todas))}
-      apoio={<>média dos 3 meses antes: <span className="money">{brl(media)}</span></>} />;
+      apoio={media > 0 ? <>Nos 3 meses antes, foram uns <span className="money">{reais(media)}</span> por mês.</> : undefined} />;
   } else {
     const gasto = diaADia(todas);
     topo = <CardResposta pergunta={`Dia a dia (débito e PIX) · ${per.label.toLowerCase()}`} valor={brl(gasto)}
-      apoio={<><span className="money">{brl(gasto / dias)}</span>/dia</>} />;
+      apoio={<>Dá uns <span className="money">{reais(gasto / dias)}</span> por dia.</>} />;
   }
 
   // dinheiro vivo e o elo do crédito: no celular depois dos grupos, no desktop embaixo da resposta
@@ -94,13 +96,13 @@ export default async function Gastos(
       {totalDinheiro > 0 && <p className="mb-3 px-1 text-xs text-muted">Inclui <span className="money">{brl(totalDinheiro)}</span> em dinheiro vivo 💵</p>}
       {credito > 0 && (
         <Elo href={linkPara('faturas', { resp })} acao="ver faturas">
-          💳 <span className="money">{brl(credito)}</span> foram no crédito
+          💳 <span className="money">{brl(credito)}</span> foram no cartão de crédito e vão chegar na fatura
         </Elo>
       )}
       {/* 20/10 (L2): a dívida antiga fica fora do total; aqui, quanto foi para ela (só sem filtro de grupo) */}
       {totalDivida > 0 && !filtroAtivo && (
         <Elo href={linkPara('trilha', { resp })} acao="ver dívidas">
-          🏦 <span className="money">{brl(totalDivida)}</span> pagando dívida antiga (fora do total)
+          🏦 <span className="money">{brl(totalDivida)}</span> foram para pagar dívida antiga (não entram no total)
         </Elo>
       )}
     </>

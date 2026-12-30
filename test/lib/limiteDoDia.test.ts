@@ -67,7 +67,7 @@ describe('a explicação diz qual dos dois limites valeu', () => {
   it('meta menor: a conta da meta aparece logo depois da do dinheiro e diz que é ela que vale', () => {
     const l = explicacaoDaConta(comMeta).map(nb);
     expect(l[3]).toContain('R$ 180,00 por dia');
-    expect(l[4]).toBe('Meta: de R$ 3.000,00 já foram R$ 2.000,00 e R$ 400,00 estão comprometidos até o fim do mês (parcelas e contas fixas); o que resta por 10 dias (contando hoje) dá R$ 60,00 por dia. É menor que o que cabe na conta, então é esse que vale.');
+    expect(l[4]).toBe('Meta: de R$ 3.000,00 já foram R$ 2.000,00 e R$ 400,00 ainda vão ser cobrados até o fim do mês (parcelas e contas fixas); o que resta por 10 dias (contando hoje) dá R$ 60,00 por dia. É menor que o que cabe na conta, então é esse que vale.');
     expect(l).toHaveLength(explicacaoDaConta(c).length + 1);
   });
   it('conta menor ou sem meta: a explicação de sempre', () => {

@@ -18,7 +18,7 @@ describe('gráfico do diário', () => {
     expect(s).toContain('<svg');
     expect(s).toContain(`stroke="${VERM}"`);
     expect(s).toContain('out/26 · dia 3');
-    expect(s).toContain('hoje: R$ 50');
+    expect(s).toContain('hoje: até R$');
     expect(s).toContain('o que cabe');
     expect(limpo(s)).toBe(true);
   });
@@ -114,7 +114,7 @@ describe('rótulos (revisão D2)', () => {
   it('último dia do mês: título mostra como fecha, não "hoje: R$ 0"', () => {
     const s = graficoDiario(dia({ diasRestantes: 0, ritmoSeguroDia: 0, serie: Array.from({ length: 31 }, (_, i) => ({ dia: i + 1, acumulado: (i + 1) * 10 })) }))!;
     expect(s).not.toContain('hoje:');
-    expect(s).toContain('fecha em -R$ 500');
+    expect(s).toContain('fim do mês: -R$ 500');
   });
   it('fim do mês: rótulo do gasto ancorado à direita (não sai da imagem)', () => {
     const s = graficoDiario(dia({ serie: Array.from({ length: 28 }, (_, i) => ({ dia: i + 1, acumulado: (i + 1) * 10 })) }))!;
@@ -185,7 +185,7 @@ describe('gráfico da meta de gastos', () => {
     const s = graficoMeta(r(1500, 4500))!;
     expect(s).toContain('<polyline');
     expect(s).toContain('stroke-dasharray');
-    expect(s).toContain('meta R$ 4.000');
+    expect(s).toContain('combinado R$ 4.000');
     expect(s).toContain(`stroke="${VERM}"`); // ritmo passa da meta
     expect(limpo(s)).toBe(true);
     expect((await paraPng(s)).length).toBeGreaterThan(1000);

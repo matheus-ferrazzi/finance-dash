@@ -121,7 +121,7 @@ export function ContasLista({ mes, resp, itens, tiradas, cartoes = [] }: {
               </div>
               <div className="shrink-0 text-right">
                 <div className={`tnum money text-sm font-medium ${i.status === 'pago' ? '' : 'text-muted'}`}>{brl(valor)}</div>
-                {difere && <div className="text-[10px] text-faint">previsto {brl(i.previsto)}</div>}
+                {difere && <div className="text-[10px] text-faint">o normal é {brl(i.previsto)}</div>}
               </div>
             </button>
             <button
@@ -153,7 +153,7 @@ export function ContasLista({ mes, resp, itens, tiradas, cartoes = [] }: {
                 <button onClick={() => setEditando(null)} className={`${acao} text-muted`}>Cancelar</button>
               </div>
               <p className="text-[11px] text-faint">
-                {i.avulsa ? 'Valor que vai ser procurado no banco.' : 'Valor previsto deste mês em diante. O pago continua vindo do banco.'}
+                {i.avulsa ? 'Valor que vai ser procurado no banco.' : 'Valor esperado deste mês em diante. O pago continua vindo do banco.'}
               </p>
             </div>
           )}

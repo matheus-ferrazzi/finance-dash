@@ -135,7 +135,7 @@ describe('ajustes do teste em produção (E1)', () => {
       { content: '📺 R$ 300,00 por parcela, cabe ✅', toolCalls: [], modelo: 'm' },
     ]);
     const r = await responder(p, { ...base, groq: g, painel: async () => ({ ok: true, dados: sim }) });
-    expect(r.texto).toContain('Aprofunda o pior mês');
+    expect(r.texto).toContain('O mês mais apertado fica');
     expect(r.texto.endsWith('👉 https://p/simulador')).toBe(true);
     expect(r.trava).toBe(false);
   });

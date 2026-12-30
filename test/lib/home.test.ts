@@ -31,12 +31,18 @@ describe('blocos da home', () => {
 describe('textos do bloco Cartões', () => {
   const c = (aPagar: number, usoPct: number) => ({ banco: 'Nubank', responsavel: 'Ariane', usoPct, aPagar });
   it('nada a pagar: verde e diz isso; o limite é outra linha, âmbar a partir de 80%', () => {
-    expect(textosCartoes(c(0, 92))).toEqual({ detalhe: 'nada a pagar agora', tom: 'bom', limite: { texto: 'limite do Nubank (Ariane): 92% usado', tom: 'atencao' } });
+    expect(textosCartoes(c(0, 92))).toEqual({ detalhe: 'nada a pagar agora', tom: 'bom', limite: { texto: 'o limite do Nubank (Ariane) está quase no fim', tom: 'atencao' } });
   });
   it('fatura fechada a pagar: âmbar; limite abaixo de 80% fica discreto', () => {
-    expect(textosCartoes(c(250, 40))).toEqual({ detalhe: 'a pagar (faturas fechadas)', tom: 'atencao', limite: { texto: 'limite do Nubank (Ariane): 40% usado', tom: 'neutro' } });
+    expect(textosCartoes(c(250, 40))).toEqual({ detalhe: 'para pagar das faturas que já fecharam', tom: 'atencao', limite: { texto: 'ainda tem limite no Nubank (Ariane)', tom: 'neutro' } });
   });
+  it('limite todo usado: diz que acabou', () => { expect(textosCartoes(c(0, 100)).limite!.texto).toBe('o limite do Nubank (Ariane) acabou'); });
   it('sem cartão', () => {
     expect(textosCartoes(null)).toEqual({ detalhe: 'sem cartão', tom: 'neutro', limite: null });
   });
+});
+
+it('cartão com um resto de limite não diz que o limite acabou', () => {
+  const d = cartaoDestaque([{ id: 'X', banco: 'X', responsavel: 'Ariane', usado: 1198, limite: 1200, disponivel: 2, fechamento: null, ultima: null } as any]);
+  expect(textosCartoes(d).limite!.texto).toBe('o limite do X (Ariane) está quase no fim');
 });

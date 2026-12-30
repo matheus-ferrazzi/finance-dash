@@ -13,7 +13,7 @@ export function topGrupos(grupos: GrupoGasto[], n = 3): { nome: string; total: n
 /** Cartão com mais limite usado + quanto ainda sai das contas pelas faturas fechadas (N4: não o limite usado). */
 export function cartaoDestaque(faturas: Fatura[]): { banco: string; responsavel: string; usoPct: number; aPagar: number } | null {
   if (faturas.length === 0) return null;
-  const uso = (f: Fatura) => (f.limite > 0 ? Math.round(((f.limite - f.disponivel) / f.limite) * 100) : 0);
+  const uso = (f: Fatura) => (f.limite > 0 ? Math.floor(((f.limite - f.disponivel) / f.limite) * 100) : 0); // para baixo: 99,8% não é "acabou"
   const top = [...faturas].sort((a, b) => uso(b) - uso(a))[0];
   return { banco: top.banco, responsavel: top.responsavel, usoPct: uso(top), aPagar: totalAPagar(faturas.flatMap((f) => (f.ultima ? [f.ultima] : []))) };
 }
@@ -27,9 +27,9 @@ export function textosCartoes(c: { banco: string; responsavel: string; usoPct: n
 } {
   if (!c) return { detalhe: 'sem cartão', tom: 'neutro', limite: null };
   return {
-    detalhe: c.aPagar > 0 ? 'a pagar (faturas fechadas)' : 'nada a pagar agora',
+    detalhe: c.aPagar > 0 ? 'para pagar das faturas que já fecharam' : 'nada a pagar agora',
     tom: c.aPagar > 0 ? 'atencao' : 'bom',
-    limite: { texto: `limite do ${c.banco} (${c.responsavel}): ${c.usoPct}% usado`, tom: c.usoPct >= 80 ? 'atencao' : 'neutro' },
+    limite: { texto: c.usoPct >= 100 ? `o limite do ${c.banco} (${c.responsavel}) acabou` : c.usoPct >= 80 ? `o limite do ${c.banco} (${c.responsavel}) está quase no fim` : `ainda tem limite no ${c.banco} (${c.responsavel})`, tom: c.usoPct >= 80 ? 'atencao' : 'neutro' },
   };
 }
 

@@ -19,11 +19,11 @@ export default async function PlanoPagina() {
   const [c, ref] = await Promise.all([getContaDoPlano(hoje), getReferenciaDoPlano(hoje)]);
   const refLinha = (
     <div className="mt-2 space-y-1 text-xs text-muted">
-      <div className="text-faint">{`Referência: ${ref.meses.map(mesLabel).join(', ')} (débito e crédito juntos)`}</div>
+      <div className="text-faint">{`Referência: ${ref.meses.map(mesLabel).join(', ')} (débito e cartão juntos)`}</div>
       {GRUPOS_COM_TETO.map((g) => (
         <div key={g} className="flex justify-between gap-2">
           <span>{g}</span>
-          <span>média <M v={ref.media[g] ?? 0} /> · menor mês <M v={ref.menor[g] ?? 0} /></span>
+          <span>o normal é <M v={ref.media[g] ?? 0} /> · no menor mês, <M v={ref.menor[g] ?? 0} /></span>
         </div>
       ))}
     </div>
@@ -33,9 +33,9 @@ export default async function PlanoPagina() {
     return (
       <div>
         <CardResposta pergunta="O plano" valor="ainda não montado" dinheiro={false} tom="atencao"
-          apoio="O plano são os tetos do dia a dia por grupo, alcançados em degraus. Com ele, a meta do mês e os avisos do Zeca passam a medir o total, no débito e no crédito." />
+          apoio="O plano diz até quanto gastar com cada coisa, chegando lá aos poucos. Com ele, o combinado do mês e os avisos do Zeca passam a seguir esses valores, no débito e no cartão." />
         <div className="card mb-3">
-          <b className="text-sm">Escolher os tetos</b>
+          <b className="text-sm">Escolher quanto gastar com cada coisa</b>
           {refLinha}
           <div className="mt-3"><PlanoForm tetos={{}} degraus={3} temPlano={false} /></div>
         </div>
@@ -51,13 +51,13 @@ export default async function PlanoPagina() {
     <div className="md:grid md:grid-cols-2 md:items-start md:gap-4">
       <div>
         <CardResposta pergunta="Quando deixa de faltar dinheiro?" dinheiro={false} tom={fecha ? 'bom' : 'ruim'}
-          valor={fecha ? (fecha === primeiro.mes ? `já em ${mesLabel(fecha)}` : mesLabel(fecha)) : 'não fecha com estes tetos'}
+          valor={fecha ? (fecha === primeiro.mes ? `já em ${mesLabel(fecha)}` : mesLabel(fecha)) : 'com estes valores, não deixa'}
           apoio={<>
             Só com o que entra todo mês (<M v={entrada.piso} />).
-            {!fecha && conta.faltaNoMelhorMes !== null && <> No mês mais folgado ainda faltam <M v={conta.faltaNoMelhorMes} />.</>}
+            {!fecha && conta.faltaNoMelhorMes !== null && <> Até no mês mais folgado ainda faltam <M v={conta.faltaNoMelhorMes} />.</>}
             {entrada.extras > 0 && (
               <span className="mt-1 block">
-                Com os extras de sempre (<M v={entrada.extras} /> por mês, pela mediana):{' '}
+                Com o dinheiro extra de sempre (uns <M v={entrada.extras} /> por mês):{' '}
                 {conta.paraDeFaltarComExtras ? (conta.paraDeFaltarComExtras === primeiro.mes ? 'sobra desde o primeiro mês.' : `deixa de faltar em ${mesLabel(conta.paraDeFaltarComExtras)}.`) : 'ainda não fecha.'}
               </span>
             )}
@@ -66,13 +66,13 @@ export default async function PlanoPagina() {
         <div className="card mb-3">
           <b className="text-sm">{`A conta de ${mesLabel(primeiro.mes)}`}</b>
           <div className="mt-2 space-y-1 text-xs">
-            <div className="flex justify-between"><span>Entra (piso)</span><M v={entrada.piso} /></div>
+            <div className="flex justify-between"><span>Entra todo mês</span><M v={entrada.piso} /></div>
             <div className="flex justify-between text-muted"><span>Casa</span><M v={-entrada.casa} /></div>
             <div className="flex justify-between text-muted"><span>Consórcio, seguro e imposto</span><M v={-entrada.travados} /></div>
             <div className="flex justify-between text-muted"><span>Parcelas das dívidas em dia</span><M v={-primeiro.parcelas} /></div>
             <div className="flex justify-between text-muted"><span>Dia a dia do plano</span><M v={-primeiro.diaADia} /></div>
             <div className={`flex justify-between border-t border-border pt-1 font-medium ${primeiro.sobra >= 0 ? 'text-accent' : 'text-despesa'}`}>
-              <span>Sobra do mês</span><M v={primeiro.sobra} />
+              <span>{primeiro.sobra < 0 ? 'Falta no mês' : 'Sobra no mês'}</span><M v={Math.abs(primeiro.sobra)} />
             </div>
           </div>
         </div>
@@ -95,21 +95,21 @@ export default async function PlanoPagina() {
 
       <div>
         <div className="card mb-3">
-          <b className="text-sm">Tetos do dia a dia</b>
-          <div className="mt-1 text-xs text-faint">{`Começa em ${mesLabel(plano.inicio)}${plano.degraus > 1 ? `, em ${plano.degraus} degraus` : ''}. Débito e crédito juntos.`}</div>
+          <b className="text-sm">Até quanto gastar com cada coisa</b>
+          <div className="mt-1 text-xs text-faint">{`Começa em ${mesLabel(plano.inicio)}${plano.degraus > 1 ? `, e vai diminuindo por ${plano.degraus} meses` : ''}. Débito e cartão juntos.`}</div>
           <div className="mt-2 space-y-2 text-xs">
             {GRUPOS_COM_TETO.map((g) => (
               <div key={g}>
-                <div className="flex justify-between"><span>{g}</span><span>teto <M v={plano.tetos[g].teto} /></span></div>
+                <div className="flex justify-between"><span>{g}</span><span>até <M v={plano.tetos[g].teto} /></span></div>
                 <div className="text-muted">
                   {plano.tetos[g].base <= plano.tetos[g].teto
-                    ? <>já gasta menos que o teto (média de <M v={plano.tetos[g].base} />)</>
-                    : <>da média de <M v={plano.tetos[g].base} />: {degraus.map((m, i) => <span key={m}>{`${i ? ' · ' : ''}${mesLabel(m)} `}<M v={metaDoGrupo(plano.tetos[g], plano, m)!} /></span>)}</>}
+                    ? <>já gasta menos que isso (uns <M v={plano.tetos[g].base} /> por mês)</>
+                    : <>hoje são uns <M v={plano.tetos[g].base} /> por mês; vai para {degraus.map((m, i) => <span key={m}>{`${i ? ' · ' : ''}${mesLabel(m)} `}<M v={metaDoGrupo(plano.tetos[g], plano, m)!} /></span>)}</>}
                 </div>
               </div>
             ))}
             <div className="flex justify-between border-t border-border pt-1 text-muted">
-              <span>Saúde, pet, transporte e resto (pela média)</span><M v={entrada.semTeto} />
+              <span>Saúde, pet, transporte e outros (o normal)</span><M v={entrada.semTeto} />
             </div>
           </div>
         </div>

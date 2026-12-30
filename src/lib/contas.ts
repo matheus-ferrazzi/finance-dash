@@ -171,9 +171,9 @@ export function destaqueDoTopo(
   quando: 'atual' | 'passado' | 'futuro' = 'atual',
 ): { label: string; valor: number | null; hint: string } {
   if (resp === 'casal') {
-    if (quando === 'passado') return { label: 'O mês fechou com', valor: fechaCom, hint: 'real: entrou − saiu' };
+    if (quando === 'passado') return { label: (fechaCom ?? 0) < 0 ? 'No mês, faltaram' : 'No mês, sobraram', valor: fechaCom, hint: 'real: entrou − saiu' };
     if (quando === 'futuro') return { label: 'O mês fecha em', valor: null, hint: 'veja a previsão' };
-    return { label: 'O mês fecha em', valor: fechaCom, hint: 'pela previsão' };
+    return { label: (fechaCom ?? 0) < 0 ? 'No fim do mês devem faltar na conta' : 'No fim do mês deve ter na conta', valor: fechaCom, hint: 'pela previsão' };
   }
   if (r.total <= 0) return { label: 'Sobra do caderno', valor: null, hint: 'sem contas no caderno' };
   if (r.entrou <= 0) return { label: 'Sobra do caderno', valor: null, hint: 'quando o salário cair' };

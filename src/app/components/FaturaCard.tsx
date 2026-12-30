@@ -41,7 +41,7 @@ export function FaturaCard({ f, abertoInicial = false, compacto = false }: { f: 
           <span className="font-medium">{f.banco}</span>{respBadge(f.responsavel)}
         </div>
         {compacto ? (
-          f.limite > 0 && <span className={`text-xs tnum ${usado / f.limite >= 0.8 ? 'text-warn' : 'text-muted'}`}>{Math.round((usado / f.limite) * 100)}% do limite</span>
+          f.limite > 0 && <span className={`text-xs tnum ${usado / f.limite >= 0.8 ? 'text-warn' : 'text-muted'}`}>{usado >= f.limite ? 'o limite acabou' : usado / f.limite >= 0.8 ? 'limite quase no fim' : 'ainda tem limite'}</span>
         ) : <span className="text-xs text-muted">
           {u ? `${u.vencimento >= hojeISO() ? 'vence' : 'venceu'} ${dataBR(u.vencimento)}` : 'sem fatura fechada'}{d != null && d >= 0 ? ` · ${d}d` : ''}
         </span>}
@@ -58,7 +58,7 @@ export function FaturaCard({ f, abertoInicial = false, compacto = false }: { f: 
         <div className="mt-3 flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2">
           <div className="flex items-center gap-1.5 text-xs text-muted">
             <CalendarClock size={13} className="text-faint" />
-            <span>Próxima fatura (parcial)</span>
+            <span>Próxima fatura (ainda pode subir)</span>
           </div>
           <span className="tnum money text-sm font-medium">{brl(f.proxSoma)}</span>
         </div>
@@ -68,10 +68,10 @@ export function FaturaCard({ f, abertoInicial = false, compacto = false }: { f: 
       {f.limite > 0 && (
         <div className={compacto ? "mt-3" : "mt-4"}>
           <div className="flex justify-between text-xs text-muted mb-1.5">
-            <span>Limite usado</span><span className="tnum">{brl(usado)} / {brl(f.limite)}</span>
+            <span>Já usou do limite</span><span className="tnum">{brl(usado)} de {brl(f.limite)}</span>
           </div>
           <Progress value={usado} teto={f.limite} />
-          <div className="mt-1 text-xs text-faint">disponível {brl(f.disponivel)}</div>
+          <div className="mt-1 text-xs text-faint">ainda restam {brl(Math.max(0, f.disponivel))} de limite</div>
         </div>
       )}
 
@@ -79,7 +79,7 @@ export function FaturaCard({ f, abertoInicial = false, compacto = false }: { f: 
         onClick={() => setOpen(!open)}
         className="mt-4 flex w-full items-center justify-between rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted hover:text-text hover:bg-surface-3 transition-colors"
       >
-        <span>Ver compras {f.cicloFechado ? 'da fatura fechada' : 'do ciclo atual'}{f.items.length ? ` (${f.items.length})` : ''}</span>
+        <span>Ver compras {f.cicloFechado ? 'da fatura que já fechou' : 'da fatura aberta'}{f.items.length ? ` (${f.items.length})` : ''}</span>
         <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -88,13 +88,13 @@ export function FaturaCard({ f, abertoInicial = false, compacto = false }: { f: 
           <div className="flex items-start gap-1.5 rounded-lg bg-warn/10 px-2.5 py-2 text-[11px] text-warn/90 leading-relaxed">
             <Info size={13} className="mt-0.5 shrink-0" />
             <span>
-              Compras de crédito registradas no ciclo{f.cicloLabel ? ` (${f.cicloLabel})` : ''}. A soma
-              (<b>{brl(f.soma)}</b>) pode diferir do valor da fatura por causa de parcelas e do prazo de sincronização do banco.
+              Compras no cartão{f.cicloLabel ? ` de ${f.cicloLabel}` : ''}. Somadas, dão <b>{brl(f.soma)}</b>. A fatura do
+              banco pode vir um pouco diferente, por causa das parcelas e de compras que demoram a aparecer aqui.
             </span>
           </div>
 
           <div className="mt-1 divide-y divide-border/60">
-            {f.items.length === 0 && <p className="py-3 text-sm text-muted">Nenhuma compra de crédito registrada neste ciclo.</p>}
+            {f.items.length === 0 && <p className="py-3 text-sm text-muted">Nenhuma compra no cartão nesta fatura.</p>}
             {f.items.map((it) => {
               const { Icon, color } = catIcon(it.categoria);
               return (

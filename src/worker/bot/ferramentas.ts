@@ -1,4 +1,5 @@
 // E1: as 8 ferramentas do bot — schema para o Groq, rota do painel, texto montado (trava) e gráfico.
+import { fimDoMes, hojeEmPalavras, reais } from '../../lib/emPalavras';
 import { GRUPOS_VALIDOS } from '../../lib/grupos';
 import { barraTrilha } from '../notificacoes/textosD';
 import { graficoBarras } from '../notificacoes/graficos';
@@ -95,21 +96,23 @@ const contaPt = (e: string) => e.replace(/\d+(?:\.\d+)?/g, (n) => Number(n).toLo
 export function formatar(nome: string, d: any, painel: string): string {
   const l: string[] = [];
   switch (nome) {
-    case 'situacao_mes':
+    case 'situacao_mes': {
       // 29/12: um número só (o menor entre a conta e a meta), com o limite que vale
-      l.push(`💸 ${d.mesLabel} (casal): hoje dá pra gastar *${brl(d.dapraGastarHoje)}*${d.limitadoPor === 'meta' ? ', pela meta do mês' : d.limitadoPor === 'conta' ? ', pelo dinheiro em conta' : ''}`);
-      if (d.diasRestantes > 0) l.push(`${d.ritmoAtualDia > d.dapraGastarHoje ? '🔥' : '🐢'} Ritmo: ${brl(d.ritmoAtualDia)} por dia`);
-      if (typeof d.saldoNasContas === 'number') l.push(`🏦 Nas contas: ${brl(d.saldoNasContas)}`);
+      const h = hojeEmPalavras({ valor: d.dapraGastarHoje, limitadoPor: d.limitadoPor === 'meta' ? 'meta' : 'conta', ritmo: d.diasRestantes > 0 ? d.ritmoAtualDia : 0, acima: d.ritmoAtualDia > d.dapraGastarHoje }, d.meta ? d.meta.meta - d.meta.gasto : 0);
+      l.push(`💸 ${d.mesLabel} (casal): *${h.titulo.charAt(0).toLowerCase()}${h.titulo.slice(1)}* ${h.motivo}`);
+      if (h.ritmo) l.push(`${d.ritmoAtualDia > d.dapraGastarHoje ? '🔥' : '🐢'} ${h.ritmo}`);
+      if (typeof d.saldoNasContas === 'number') l.push(`🏦 Juntando as contas, tem ${brl(d.saldoNasContas)}`);
       if (d.saldoVelho) l.push(`⏱️ Saldo do ${d.saldoVelho}`);
-      if (d.meta) l.push(`🎯 Meta de gastos: já foram ${brl(d.meta.gasto)} de ${brl(d.meta.meta)}`);
-      l.push(`${d.fechaCom < 0 ? '📉' : '📈'} Pela média, fecha em *${brl(d.fechaCom)}*`);
-      if (typeof d.nessePassoFechaEm === 'number' && d.diasRestantes > 0) l.push(`${d.nessePassoFechaEm < 0 ? '📉' : '📈'} Nesse passo, fecha em *${brl(d.nessePassoFechaEm)}*`);
+      if (d.meta) l.push(`🎯 O combinado é gastar até ${reais(d.meta.meta)} no mês, e já foram ${reais(d.meta.gasto)}`);
+      l.push(`${d.fechaCom < 0 ? '📉' : '📈'} ${fimDoMes(d.fechaCom)}, pelo jeito que vocês costumam gastar`);
+      if (typeof d.nessePassoFechaEm === 'number' && d.diasRestantes > 0) l.push(`${d.nessePassoFechaEm < 0 ? '📉' : '📈'} Se continuar como nestes dias, ${d.nessePassoFechaEm < 0 ? `devem faltar ${reais(-d.nessePassoFechaEm)}` : `devem sobrar ${reais(d.nessePassoFechaEm)}`}`);
       // auditoria 18/10: sem a faixa calibrada a projeção longa é só a média — não vira certeza
       if (d.fechaCom < 0) {
-        const media = d.calibrada ? '' : 'Pela média, ';
+        const media = d.calibrada ? '' : 'Se nada mudar, ';
         l.push(d.saiDoVermelho ? `🗓️ ${media}${media ? 's' : 'S'}ai do vermelho em ${d.saiDoVermelho}` : `🗓️ ${media}${media ? 'n' : 'N'}ão sai do vermelho nos próximos 24 meses`);
       }
       break;
+    }
     case 'gasto_periodo':
       l.push(`💰 Gasto em ${d.periodo} (${quem(d.pessoa)}${d.grupo ? `, ${d.grupo}` : ''}): *${brl(d.total)}*${d.totalDinheiro > 0 ? ` (💵 ${brl(d.totalDinheiro)})` : ''}`);
       for (const i of d.itens.slice(0, 6)) l.push(`• ${i.nome}: ${brl(i.valor)}${i.dinheiro > 0 ? ` (💵 ${brl(i.dinheiro)})` : ''}`);
@@ -131,10 +134,10 @@ export function formatar(nome: string, d: any, painel: string): string {
       if (!d.itens.length) l.push('💤 Nenhum gasto no período.');
       break;
     case 'comparar':
-      l.push(`📊 ${d.a} × ${d.b} (${quem(d.pessoa)})`);
-      l.push(`💰 ${brl(d.totalA)} × ${brl(d.totalB)}${d.pct === null ? '' : `, ${d.diferenca > 0 ? '🔺' : '🔻'} ${Math.abs(d.pct).toLocaleString('pt-BR')}%`}`);
+      l.push(`📊 Gasto de ${d.a} comparado com ${d.b} (${quem(d.pessoa)})`);
+      l.push(`💰 ${brl(d.totalA)} em ${d.a} e ${brl(d.totalB)} em ${d.b}: ${d.diferenca === 0 ? 'deu igual' : `${brl(Math.abs(d.diferenca))} a ${d.diferenca > 0 ? 'mais' : 'menos'}`}`);
       if (d.totalDinheiroA > 0 || d.totalDinheiroB > 0) l.push(`💵 em dinheiro: ${brl(d.totalDinheiroA ?? 0)} × ${brl(d.totalDinheiroB ?? 0)}`);
-      for (const g of d.grupos.slice(0, 5)) l.push(`${g.diferenca > 0 ? '⬆️' : g.diferenca < 0 ? '⬇️' : '➖'} ${g.nome}: ${brl(g.a)} × ${brl(g.b)}`);
+      for (const g of d.grupos.slice(0, 5)) l.push(`${g.diferenca > 0 ? '⬆️' : g.diferenca < 0 ? '⬇️' : '➖'} ${g.nome}: ${brl(g.a)} (em ${d.b} foram ${brl(g.b)})`);
       break;
     case 'faturas': {
       // N4: a última fatura FECHADA de cada cartão (histórico), com situação — não o limite usado
@@ -155,18 +158,18 @@ export function formatar(nome: string, d: any, painel: string): string {
     case 'trilha':
       l.push(`🧭 Fase ${d.fase} de 4 ${barraTrilha(d.fase)}: ${d.titulo}`);
       l.push(`➡️ ${d.proximoPasso}`);
-      l.push(`🛟 Reserva: ${brl(d.reserva.aplicado)} de ${brl(d.reserva.meta)}`);
+      l.push(`🛟 Reserva para emergências: tem ${reais(d.reserva.aplicado)}, e a ideia é chegar a ${reais(d.reserva.meta)}`);
       break;
     case 'simular_compra':
       l.push(`🛒 Compra de ${brl(d.valorTotal)} em ${d.parcelas}x de ${brl(d.parcela)}`);
       // E1-M8: provável e pior caso discordando, os dois aparecem
       if (d.cabeProvavel === true && !d.cabe) {
-        l.push('✅ Pelo número provável, cabe');
-        l.push(`❌ Pelo pior caso, ${d.mesQueFura} vai para o vermelho`);
+        l.push('✅ Pelo mais provável, cabe');
+        l.push(`❌ Se as coisas apertarem, ${d.mesQueFura} vai para o vermelho`);
       } else {
         l.push(d.cabe ? '✅ Cabe: nenhum mês vai para o vermelho por causa dela' : `❌ Não cabe: ${d.mesQueFura} vai para o vermelho`);
       }
-      if (d.aprofunda > 0) l.push(`📉 Aprofunda o pior mês em ${brl(d.aprofunda)}`);
+      if (d.aprofunda > 0) l.push(`📉 O mês mais apertado fica ${brl(d.aprofunda)} pior`);
       break;
     case 'investimentos':
       l.push(`💼 Investimentos: *${brl(d.total)}*`);

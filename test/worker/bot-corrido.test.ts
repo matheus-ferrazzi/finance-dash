@@ -17,8 +17,8 @@ describe('explicação do diário em texto corrido', () => {
       'Nas contas vocês têm R$ 2.000,00 e ainda entram R$ 5.000,00 este mês. Ainda saem R$ 3.000,00 de contas fixas, R$ 100,00 da casa e R$ 3.000,00 de faturas. '
         + 'Então sobram *R$ 900,00* para o dia a dia até o fim do mês. Divididos por 25 dias (contando hoje), dá R$ 36,00 por dia.',
       'Até agora o dia a dia (débito e PIX, fora casa e fixos) somou R$ 500,00 em 5 dias, R$ 100,00 por dia. '
-        + 'Se continuar nesse passo (R$ 100,00 por dia), são R$ 2.500,00 em 25 dias (contando hoje) e o mês fecha em -R$ 1.600,00. '
-        + 'Pelo jeito que vocês costumam gastar, o resto do mês ainda leva R$ 3.000,00 no dia a dia, e aí fecha em -R$ 2.100,00.',
+        + 'Se continuar nesse passo (R$ 100,00 por dia), são R$ 2.500,00 em 25 dias (contando hoje), e o mês termina com -R$ 1.600,00 na conta. '
+        + 'Pelo jeito que vocês costumam gastar, o resto do mês ainda leva R$ 3.000,00 no dia a dia, e aí termina com -R$ 2.100,00 na conta.',
       'O que mais pesou no dia a dia até agora: LOJA A (R$ 300,00), LOJA B (R$ 120,00) e LOJA C (R$ 80,00).',
     ].join('\n\n'));
     expect(t).not.toMatch(/👉|Origem:|Ritmo:|Nesse passo:|Pela média:/);

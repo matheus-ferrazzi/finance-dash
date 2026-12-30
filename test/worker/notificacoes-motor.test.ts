@@ -273,8 +273,8 @@ describe('imagem (D2)', () => {
       estado: { meta: 1000, gasto: 100, pct: 10, falta: 900, porDia: 7, diasRestantes: 5, previstoFim: 900, acimaNoRitmo: 0, situacao: 'dentro' } };
     const com = (limitadoPor: string) => async () => ({ ...(await diarioComSerie()), limite: { valor: 7, limitadoPor, ritmo: 5, acima: false }, meta });
     const svg = async (l: string) => (await rodarNotificacao('diario', { fontes: fontes({ diario: com(l) }), registro: reg, canais: { grupo: null, matheus: null, telegram: null }, modo: 'dry-run', renderizar: png })).svg;
-    expect(await svg('meta')).toContain('meta de gastos');
-    expect(await svg('conta')).not.toContain('meta de gastos');
+    expect(await svg('meta')).toContain('combinado do mês');
+    expect(await svg('conta')).not.toContain('combinado do mês');
   });
   it('dry-run devolve o SVG e não renderiza', async () => {
     const { reg } = registroFake(); let chamou = false;

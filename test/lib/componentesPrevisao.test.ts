@@ -42,7 +42,7 @@ describe('detalhe do mês', () => {
     }));
     expect(h).toContain('Entra');
     expect(h).toContain('Salário A');
-    expect(h).toContain('Sobra do mês');
+    expect(h).toContain('Sobra no mês');
     expect(h).toContain('href="/previsibilidade?mes=2026-12"');
     expect(h).toContain('href="/previsibilidade?mes=2027-02"');
     expect(h).toContain('voltar à lista');
@@ -52,14 +52,14 @@ describe('detalhe do mês', () => {
       ...comum, tipo: 'futuro', mes: '2027-01',
       futuro: { linhas: [{ chave: 'entra', titulo: 'Entra', total: 0, itens: [] }], sobra: 0, saldoFim: 0 },
     }));
-    expect(h).toContain('nenhuma receita prevista');
+    expect(h).toContain('nada para entrar');
   });
   it('mês atual: já aconteceu × ainda falta e fecha com', () => {
     const h = renderToStaticMarkup(createElement(DetalheMes, {
       ...comum, tipo: 'atual', mes: '2026-10',
       atual: { linhas: [{ chave: 'entra', titulo: 'Entra', jaAconteceu: 10, aindaFalta: 20 }], fechaCom: -5 },
     }));
-    expect(h).toMatch(/Já aconteceu[\s\S]*Ainda falta[\s\S]*Fecha com/);
+    expect(h).toMatch(/Já aconteceu[\s\S]*Ainda falta[\s\S]*No fim do mês/);
   });
   it('mês passado: previsto, real, diferença; primeiro da lista sem seta para trás; links de lançamentos', () => {
     const h = renderToStaticMarkup(createElement(DetalheMes, {
@@ -68,7 +68,7 @@ describe('detalhe do mês', () => {
         conciliacao: { saldoInicio: 100, sobra: 50, transferencias: -145, saldoFim: 5 } },
     }));
     expect(h).toMatch(/Saldo no início[\s\S]*Sobra do mês[\s\S]*Transferências, aplicações e ajustes[\s\S]*Saldo no fim/);
-    expect(h).toMatch(/Previsto[\s\S]*Real[\s\S]*Diferença/);
+    expect(h).toMatch(/Esperado[\s\S]*O que foi[\s\S]*Diferença/);
     expect(h).not.toContain('Mês anterior');
     expect(h).toContain('href="/gastos?mes=2026-09"');
   });
@@ -91,6 +91,16 @@ describe('simulador de corte (N17)', () => {
       mesGastoLabel: 'set/26', mesSobraLabel: 'nov/26',
     }));
     expect(h).toContain('gasto de set/26');
-    expect(h).toContain('Sobra prevista de nov/26 passa a ser');
+    expect(h).toContain('O que sobra em nov/26 passa a ser');
+  });
+});
+
+describe('lista de meses em palavras (29/12)', () => {
+  it('mês que já passou fala no passado; mês futuro, no presente', async () => {
+    const { ListaMeses } = await import('../../src/app/components/ListaMeses');
+    const l = (tipo: string, mes: string, sobra: number, previsto: number | null) => ({ tipo, mes, sobra, previsto, saldoFim: 1, piorCaso: null }) as any;
+    const h = renderToStaticMarkup(createElement(ListaMeses, { resp: 'casal', mostrarTodos: true, linhas: [l('passado', '2026-11', -50, 80), l('futuro', '2027-01', 20, null)] })).replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ');
+    expect(h).toContain('no mês, faltaram R$ 50 (a gente esperava sobrar R$ 80)');
+    expect(h).toContain('no mês, sobra R$ 20');
   });
 });

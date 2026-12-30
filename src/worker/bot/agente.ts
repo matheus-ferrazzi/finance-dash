@@ -17,7 +17,7 @@ export const SO_TEXTO = '🎧 Por enquanto só leio texto.';
 // 28/10 (fase 3): reprovou duas vezes no conferente — vai o que o código montou, com esta linha antes
 export const SEGURA = 'Não consegui conferir a análise; os números que tenho com certeza são estes:';
 /** 28/10 (fase 3): perguntas do vermelho e do ritmo (ou sobre o diário) levam o que puxou o ritmo, buscado pelo código */
-const PUXOU = /vermelh|ritmo|negativ|estour|di[áa]rio/i;
+const PUXOU = /vermelh|ritmo|negativ|estour|di[áa]rio|combinado|continuar assim|mais do que cabe/i;
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 async function puxouRitmo(d: { painel: (c: string) => Promise<{ ok: boolean; dados: any }> }): Promise<any | null> {
   try {
@@ -125,7 +125,7 @@ async function contaDaCitada(citada: string, d: DepsResponder): Promise<ContaCit
     const ms: any[] = (await d.locais?.mensagens_do_zeca?.({}))?.dados?.mensagens ?? [];
     const m = ms.find((x) => chaveMsg(String(x.texto ?? '')) === chaveMsg(citada));
     if (Array.isArray(m?.explicacao)) return { explicacao: m.explicacao, agora: false, quando: null };
-    if (m ? m.tipo !== 'diario' : !/dá pra gastar|nesse passo|pela média/i.test(citada)) return null;
+    if (m ? m.tipo !== 'diario' : !/dá pra gastar|melhor não gastar|nesse passo|pela média/i.test(citada)) return null;
     const s = await d.painel('/api/bot/situacao');
     return s.ok && Array.isArray(s.dados?.explicacao) ? { explicacao: s.dados.explicacao, agora: true, quando: null } : null;
   } catch { return null; }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reais } from '../../src/lib/emPalavras';
 import { caminhoDa, formatar, graficoDaFerramenta, NOMES_FERRAMENTAS, TOOLS } from '../../src/worker/bot/ferramentas';
 import { resolverCategoria } from '../../src/worker/bot/locais';
 import { CATEGORIAS_PAINEL, traduzCategoria } from '../../src/lib/format';
@@ -31,23 +32,23 @@ describe('formatar (texto montado da trava)', () => {
   });
   it('situacao_mes, simular_compra (cabe e não cabe), trilha', () => {
     expect(formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 10, fechaCom: -500, saiDoVermelho: null, link: '/' }, 'https://p'))
-      .toContain(`💸 out/26 (casal): hoje dá pra gastar *${brl(50)}*`);
+      .toContain(`💸 out/26 (casal): *hoje dá pra gastar ${reais(50)}*`);
     // 29/12: um número só; a resposta diz qual limite vale, o saldo (com a data, se velho) e a meta
     const t = formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 50, limitadoPor: 'meta', ritmoAtualDia: 80, diasRestantes: 10, fechaCom: 500, nessePassoFechaEm: -20,
       saldoNasContas: 900, saldoVelho: 'B (X) de 27/12', meta: { meta: 4000, gasto: 3000 }, saiDoVermelho: null, link: '/' }, 'https://p');
-    expect(t).toContain(`hoje dá pra gastar *${brl(50)}*, pela meta do mês`);
-    expect(t).toContain(`🏦 Nas contas: ${brl(900)}\n⏱️ Saldo do B (X) de 27/12`);
-    expect(t).toContain(`🎯 Meta de gastos: já foram ${brl(3000)} de ${brl(4000)}`);
-    expect(t).toContain(`📈 Pela média, fecha em *${brl(500)}*\n📉 Nesse passo, fecha em *${brl(-20)}*`);
+    expect(t).toContain(`*hoje dá pra gastar ${reais(50)}* sem passar do combinado do mês.`);
+    expect(t).toContain(`🏦 Juntando as contas, tem ${brl(900)}\n⏱️ Saldo do B (X) de 27/12`);
+    expect(t).toContain(`🎯 O combinado é gastar até ${reais(4000)} no mês, e já foram ${reais(3000)}`);
+    expect(t).toContain(`📈 No fim do mês deve ter ${reais(500)} na conta, pelo jeito que vocês costumam gastar\n📉 Se continuar como nestes dias, devem faltar ${reais(20)}`);
     // auditoria 18/10: sem faixa calibrada é "pela média"; calibrada afirma
     const sit = { mesLabel: 'out/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 10, fechaCom: -500, link: '/' };
-    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null }, 'https://p')).toContain('🗓️ Pela média, não sai do vermelho nos próximos 24 meses');
-    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: 'mai/27', calibrada: false }, 'https://p')).toContain('🗓️ Pela média, sai do vermelho em mai/27');
+    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null }, 'https://p')).toContain('🗓️ Se nada mudar, não sai do vermelho nos próximos 24 meses');
+    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: 'mai/27', calibrada: false }, 'https://p')).toContain('🗓️ Se nada mudar, sai do vermelho em mai/27');
     expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null, calibrada: true }, 'https://p')).toContain('🗓️ Não sai do vermelho nos próximos 24 meses');
     // N11: no último dia também (era sempre 0 e sumia); sem a linha do ritmo
     const ult = formatar('situacao_mes', { mesLabel: 'out/26', dapraGastarHoje: 70, ritmoAtualDia: 80, diasRestantes: 0, fechaCom: 100, saiDoVermelho: null, link: '/' }, 'https://p');
-    expect(ult).toContain(`hoje dá pra gastar *${brl(70)}*`);
-    expect(ult).not.toContain('Ritmo');
+    expect(ult).toContain(`*hoje dá pra gastar ${reais(70)}*`);
+    expect(ult).not.toContain('por dia');
     expect(formatar('simular_compra', { valorTotal: 3000, parcelas: 10, parcela: 300, cabe: true, mesQueFura: null, aprofunda: 0, link: '/simulador' }, 'https://p'))
       .toContain('✅ Cabe');
     expect(formatar('simular_compra', { valorTotal: 3000, parcelas: 10, parcela: 300, cabe: false, mesQueFura: 'jan/27', aprofunda: 900, link: '/simulador' }, 'https://p'))
@@ -99,9 +100,9 @@ describe('faturas (N4: a última fechada de cada cartão, com situação)', () =
 });
 
 describe('percentual em pt-BR (E1)', () => {
-  it('comparar mostra 35,2% e não 35.2%', () => {
+  it('comparar diz quanto a mais, em reais', () => {
     const t = formatar('comparar', { a: 'out/26', b: 'set/26', pessoa: 'casal', totalA: 135.2, totalB: 100, diferenca: 35.2, pct: 35.2, grupos: [], link: '/gastos' }, 'https://p');
-    expect(t).toContain('🔺 35,2%');
+    expect(t).toContain(' a mais');
   });
 });
 
@@ -163,8 +164,8 @@ describe('investimentos (S6: substitui o Bot 04)', () => {
 describe('simular com os dois cenários', () => {
   it('provável cabe e pior caso não: as duas linhas', () => {
     const t = formatar('simular_compra', { valorTotal: 3000, parcelas: 10, parcela: 300, cabe: false, mesQueFura: 'jan/27', aprofunda: 0, cabeProvavel: true, link: '/simulador' }, 'https://p');
-    expect(t).toContain('✅ Pelo número provável, cabe');
-    expect(t).toContain('❌ Pelo pior caso, jan/27 vai para o vermelho');
+    expect(t).toContain('✅ Pelo mais provável, cabe');
+    expect(t).toContain('❌ Se as coisas apertarem, jan/27 vai para o vermelho');
   });
   it('os dois concordam: uma linha só, como antes', () => {
     const t = formatar('simular_compra', { valorTotal: 3000, parcelas: 10, parcela: 300, cabe: true, mesQueFura: null, aprofunda: 0, cabeProvavel: true, link: '/simulador' }, 'https://p');

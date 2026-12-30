@@ -14,7 +14,7 @@ const CONTA: [RegExp, string][] = [
   [/^Dá pra gastar: a sobra não/, 'A sobra não'],
   [/^Dá pra gastar: é o último/, 'É o último'],
   [/^Dá pra gastar: (.+?) divididos por (.+)$/, 'A sobra de $1 dividida por $2'],
-  [/^Meta: de /, 'Da meta de '],
+  [/^Meta: de /, 'Do combinado de '],
   [/^Ritmo: o dia a dia/, 'O dia a dia'],
   [/^(Nesse passo|Pela média): /, '$1, '],
 ];
@@ -69,7 +69,7 @@ export const fatosPuxou = (d: any): string[] => d.linhas.map((l: any) => `${l.ch
 // as definições das mensagens têm número ("6 meses", "10%"): são fato do código, não texto do modelo
 const GLOSSARIO: [RegExp, string][] = [
   [/fora do padr[ãa]o/i, 'Fora do padrão é um gasto bem maior do que costuma ser naquele lugar.'],
-  [/meta/i, 'A meta conta débito e crédito (da compra parcelada, a parcela do mês), fora contas da casa e dívida antiga. Sem um plano do mês, ela é a média dos 6 meses fechados menos 10%.'],
+  [/meta|combinado/i, 'O combinado do mês conta débito e crédito (da compra parcelada, a parcela do mês), fora contas da casa e dívida antiga. Sem um plano do mês, ele é a média dos 6 meses fechados menos 10%.'],
   [/d[íi]vida antiga|saldo em aberto/i, 'Dívida antiga (renegociação, parcelamento de fatura, empréstimo, juros e encargos) não entra no total de gastos; aparece à parte.'],
   [/gasto grande/i, `Gasto grande é o que passa de ${brl(500)}, sem aluguel, contas fixas nem dívida antiga.`],
   [/semana/i, 'A semana é comparada com a média das 4 semanas anteriores.'],
@@ -84,7 +84,7 @@ const EXTENSO = p('três|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|qu
 // "os dois" é o casal; "dois meses" é número
 const DOIS = /(?<![\p{L}])(?<!(?:os|as|dos|das|nos|nas|aos|vocês)\s)(?:dois|duas)(?![\p{L}])/iu;
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const COMECO = /^(Nas|Ainda|Sobram|A|Da|O|Nesse|Pela|Em|Não|É|Na|Fora|Falta|Faltam)(?=\s)/;
+const COMECO = /^(Nas|Ainda|Sobram|A|Da|Do|O|Nesse|Pela|Em|Não|É|Na|Fora|Falta|Faltam)(?=\s)/;
 
 function motivoDaLigacao(ligacao: string, fatos: string[]): string | null {
   if (/\d|R\$|%/.test(ligacao)) return 'número fora de citação';

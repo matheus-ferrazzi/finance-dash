@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reais } from '../../src/lib/emPalavras';
 import { barraTrilha, montarAlertasMeta, montarTecnico } from '../../src/worker/notificacoes/textosD';
 import { estadoMeta } from '../../src/lib/metaMes';
 
@@ -72,16 +73,16 @@ describe('meta de gastos', () => {
     const r = montarAlertasMeta(d, null, 'L');
     // 29/12: a frase inteira só do mais grave; os outros, numa linha
     expect(r.texto).toBe([
-      '🟡 *Meta de gastos quase no limite* · 83% usados · e mais 2 avisos',
-      `🟡 Já foram 80% da meta de gastos: ${brl(3300)} de ${brl(4000)}, faltam 15 dias`,
-      'Também: o ritmo passa da meta e Mercado em 80% do teto',
+      '🟡 *O combinado do mês está quase no fim* · e mais 2 avisos',
+      `O combinado é gastar até ${reais(4000)} no mês, e já foram ${reais(3300)}. Faltam 15 dias para o mês acabar.`,
+      'Também: os gastos do mês vão passar do combinado e Mercado está quase no limite',
       '👉 L',
     ].join('\n\n'));
     expect(r.temMeta).toBe(true);
     expect(montarAlertasMeta(d, r.estado, 'L')).toEqual({ texto: null, estado: r.estado, temMeta: false });
     // 16/10: só teto do orçamento → o gráfico é o das barras, não a linha da meta
     expect(montarAlertasMeta({ ...d, estado: null }, null, 'L').temMeta).toBe(false);
-    expect(montarAlertasMeta({ ...d, estado: est(4100, 4400) }, r.estado, 'L').texto).toContain(`🔴 Passaram da meta de gastos de out/26: ${brl(4100)} de ${brl(4000)}`);
+    expect(montarAlertasMeta({ ...d, estado: est(4100, 4400) }, r.estado, 'L').texto).toContain(`O combinado era gastar até ${reais(4000)}, e já foram ${reais(4100)}: ${reais(100)} a mais.`);
   });
 });
 
@@ -94,11 +95,11 @@ describe('títulos (19/10)', () => {
     const est = (gasto: number, previstoFim: number) => estadoMeta({ meta: 4000, gasto, previstoFim, diaHoje: 15, diasNoMes: 30 });
     const orc = (gasto: number) => [{ item: 'Mercado', emoji: '🛒', teto: 1000, gasto }];
     const a = (e: any, o: any[]) => primeira(montarAlertasMeta({ mes: '2026-10', mesLabel: 'out/26', estado: e, orcamento: o }, null, 'L').texto);
-    expect(a(est(4100, 4600), orc(850))).toBe('🔴 *Meta de gastos estourada* · e mais 1 aviso');
-    expect(a(null, orc(1100))).toBe('🔴 *Teto estourado: Mercado*');
-    expect(a(est(3300, 3900), [])).toBe('🟡 *Meta de gastos quase no limite* · 83% usados');
-    expect(a(est(1500, 4300), [])).toBe('🟡 *Meta de gastos: o ritmo passa da meta*');
-    expect(a(null, orc(850))).toBe('🟡 *Teto quase no limite: Mercado*');
+    expect(a(est(4100, 4600), orc(850))).toBe('🔴 *Os gastos do mês passaram do combinado* · e mais 1 aviso');
+    expect(a(null, orc(1100))).toBe('🔴 *Mercado passou do combinado*');
+    expect(a(est(3300, 3900), [])).toBe('🟡 *O combinado do mês está quase no fim*');
+    expect(a(est(1500, 4300), [])).toBe('🟡 *Se continuar assim, vai passar do combinado*');
+    expect(a(null, orc(850))).toBe('🟡 *Mercado está quase no limite*');
   });
   it('técnico: o primeiro problema no título, sem a instrução', () => {
     const ok = { h_lancamentos: 5, h_investimentos: 5, h_faturas: 5, h_worker_ok: 5, worker_falhas_24h: 0, ultimo_lancamento: 'x' };

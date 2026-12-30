@@ -28,8 +28,8 @@ import type { DividaExternaInput, DividaExternaTela } from './dividasExternas';
 import { lerDossie, type DividaConsulta, type ResultadoConsulta, type ResumoScr } from './apiBrasil';
 import { contaDoPlano, GRUPOS_COM_TETO, planoDoMes, type ContaDoPlano, type GrupoComTeto, type Plano, type PlanoDoMes } from './plano';
 import {
-  addMonths, aplicarParteDoCasal, chaveParte, computeProjecao, computeRitmo, diasNoMes, fechaNoRitmo, mesesBaseReceita, type ContaDoMes, receitaAindaAEntrar, receitaExtraMediana, receitaRecorrente,
-  type CompromissoManual, type EntradaReceita, type ProjecaoBase, type ReceitaPrevista, type SaldoConta,
+  addMonths, aplicarParteDoCasal, chaveParte, computeProjecao, computeRitmo, diasNoMes, fechaNoRitmo, mediana, mesesBaseReceita, type ContaDoMes, receitaAindaAEntrar, receitaExtraMediana, receitaRecorrente,
+  type CompromissoManual, type EntradaReceita, type PagamentosCasa, type ProjecaoBase, type ReceitaPrevista, type SaldoConta,
 } from './previsao';
 
 export {
@@ -1395,7 +1395,7 @@ export async function getProjecaoBase(resp: Resp, hoje: string = currentDateSP()
   const casaNoMes = await getCasaNoMes(resp, hoje);
   const casaNoMesPorCategoria = casaNoMes.porCategoria;
   // visão individual: o que o casal já pagou da casa, para abater os compromissos do casal
-  const casaNoMesCasalPorCategoria = resp === 'casal' ? undefined : (await getCasaNoMes('casal', hoje)).porCategoria;
+  const casaNoMesCasal = resp === 'casal' ? undefined : await getCasaNoMes('casal', hoje);
 
   return {
     patrimonioAtual,
@@ -1415,7 +1415,8 @@ export async function getProjecaoBase(resp: Resp, hoje: string = currentDateSP()
       fixoPorCategoria,
       casaNoMesPorCategoria,
       casaAgendadoRestante: casaNoMes.agendado,
-      ...(casaNoMesCasalPorCategoria ? { casaNoMesCasalPorCategoria } : {}),
+      casaPagamentosPorCategoria: casaNoMes.pagamentos,
+      ...(casaNoMesCasal ? { casaNoMesCasalPorCategoria: casaNoMesCasal.porCategoria, casaPagamentosCasalPorCategoria: casaNoMesCasal.pagamentos } : {}),
     },
     fontesReceita,
     receitaExtraMediana: receitaExtraMediana(entradas, basesReceita, fontesReceita),
@@ -1436,11 +1437,13 @@ export async function getProjecaoBase(resp: Resp, hoje: string = currentDateSP()
 }
 
 /** Casa do mês de `hoje` por categoria: o que já saiu e o que já está agendado (conhecido em hoje). */
-async function getCasaNoMes(resp: Resp, hoje: string): Promise<{ porCategoria: Record<string, number>; agendado: number }> {
+async function getCasaNoMes(
+  resp: Resp, hoje: string,
+): Promise<{ porCategoria: Record<string, number>; agendado: number; pagamentos: Record<string, PagamentosCasa> }> {
   const rcm = rf(resp, 2);
   const hcm = `$${rcm.p.length + 2}::date`;
   const rows = await q<any>(
-    `SELECT categoria_efetiva(descricao, categoria, contraparte_doc) AS categoria, ROUND(SUM(valor),2) AS total,
+    `SELECT categoria_efetiva(descricao, categoria, contraparte_doc) AS categoria, ROUND(SUM(valor),2) AS total, COUNT(*)::int AS pagamentos,
             ROUND(COALESCE(SUM(valor) FILTER (WHERE data_lancamento > ${hcm}), 0),2) AS agendado
      FROM financas_lancamentos
      -- N10: casa paga no crédito sai do caixa pela fatura; aqui só o que saiu da conta
@@ -1453,8 +1456,23 @@ async function getCasaNoMes(resp: Resp, hoje: string): Promise<{ porCategoria: R
   );
   const porCategoria: Record<string, number> = {};
   rows.forEach((x) => { porCategoria[x.categoria] = Number(x.total); });
+  // 29/12: quantos pagamentos a categoria costuma ter por mês (mediana dos 3 meses fechados; o telefone são dois)
+  const usuaisRows = await q<any>(
+    `SELECT categoria_efetiva(descricao, categoria, contraparte_doc) AS categoria, to_char(data_lancamento, 'YYYY-MM') AS mes, COUNT(*)::int AS n
+       FROM financas_lancamentos
+      WHERE classe='despesa' AND forma_pagamento='Débito' AND categoria = ANY($1::text[])
+        AND data_lancamento >= date_trunc('month',${hcm}) - interval '3 months' AND data_lancamento < date_trunc('month',${hcm})${rcm.sql}
+      GROUP BY 1, 2`,
+    [CASA_CATS, ...rcm.p, hoje],
+  );
+  const meses3 = [-3, -2, -1].map((k) => addMonths(hoje.slice(0, 7), k));
+  const pagamentos: Record<string, PagamentosCasa> = {};
+  for (const x of rows) {
+    const porMes = meses3.map((m) => Number(usuaisRows.find((u) => u.categoria === x.categoria && u.mes === m)?.n ?? 0));
+    pagamentos[x.categoria] = { feitos: Number(x.pagamentos), usuais: Math.max(1, mediana(porMes)) };
+  }
   // M6 (22/10): o agendado (data depois de hoje) à parte — abate o compromisso, mas ainda sai do saldo
-  return { porCategoria, agendado: Math.round(rows.reduce((s, x) => s + Number(x.agendado), 0) * 100) / 100 };
+  return { porCategoria, pagamentos, agendado: Math.round(rows.reduce((s, x) => s + Number(x.agendado), 0) * 100) / 100 };
 }
 
 /**

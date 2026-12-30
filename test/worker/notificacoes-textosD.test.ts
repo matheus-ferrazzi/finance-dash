@@ -125,3 +125,31 @@ describe('técnico: investimento que o banco parou de informar', () => {
     expect([1, 2, 3, 4, 5, 6, 7, 8, 13, 14].filter((d) => com(d) !== null)).toEqual([1, 2, 3, 7, 14]);
   });
 });
+
+// Revisão 29/12: a atualização automática da VPS ficou meses desligada sem ninguém saber
+describe('técnico: atualizações da VPS', () => {
+  const ok = { h_verificado: 5, h_listas: 10, seguranca: 0, dias_seguranca: null, dias_reinicio: null, imagens: [], dia: 15 };
+  const com = (a: object | null | undefined) => montarTecnico({ saude: saudeOk as any, backup: backupOk as any, consentimentos: [], atualizacoes: a as any });
+  it('tudo em dia, ou fonte antiga sem o campo: calado', () => {
+    expect(com(ok)).toBeNull();
+    expect(com(undefined)).toBeNull();
+  });
+  it('sem medição, ou medição parada, avisa: silêncio não prova que está em dia', () => {
+    expect(com(null)).toContain('a checagem diária parou');
+    expect(com({ ...ok, h_verificado: 51 })).toContain('a checagem diária parou');
+  });
+  it('lista de pacotes velha e correção de segurança parada há 3 dias', () => {
+    expect(com({ ...ok, h_listas: 80 })).toContain('a atualização automática parou');
+    expect(com({ ...ok, seguranca: 4, dias_seguranca: 2 })).toBeNull();
+    expect(com({ ...ok, seguranca: 4, dias_seguranca: 3 })).toContain('VPS com 4 correções de segurança pendentes há 3 dias');
+    expect(com({ ...ok, seguranca: 1, dias_seguranca: 5 })).toContain('VPS com 1 correção de segurança pendente há 5 dias');
+  });
+  it('reinício pendente: depois de uma semana, uma vez por semana', () => {
+    expect([0, 6, 7, 8, 14].filter((d) => com({ ...ok, dias_reinicio: d }) !== null)).toEqual([7, 14]);
+  });
+  it('imagens com versão nova só nos 3 primeiros dias do mês', () => {
+    const im = { ...ok, imagens: ['postgres', 'cloudflared'] };
+    expect(com({ ...im, dia: 2 })).toContain('Versão nova de postgres e cloudflared');
+    expect(com({ ...im, dia: 4 })).toBeNull();
+  });
+});

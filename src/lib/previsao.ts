@@ -109,7 +109,22 @@ export interface ProjecaoBase {
     casaAgendadoRestante?: number;
     /** visão individual: o mesmo, somando as duas pessoas (abate os compromissos do casal) */
     casaNoMesCasalPorCategoria?: Record<string, number>;
+    /** 29/12: quantos pagamentos da categoria já saíram no mês e quantos costumam sair (diz se a conta do mês está quitada) */
+    casaPagamentosPorCategoria?: Record<string, PagamentosCasa>;
+    casaPagamentosCasalPorCategoria?: Record<string, PagamentosCasa>;
   };
+}
+
+export interface PagamentosCasa { feitos: number; usuais: number }
+
+/**
+ * 29/12: a conta da casa do mês já saiu? Quando ela vem abaixo do cadastro, a diferença não é dinheiro a pagar. Quitada =
+ * saíram os pagamentos de costume (o telefone são dois) E pelo menos metade do cadastro (uma compra pequena na mesma
+ * categoria não quita o aluguel). Dois cadastros na mesma categoria (aluguel e condomínio) pedem ao menos dois pagamentos.
+ * Sem a contagem, não dá para dizer: vale o que falta até o cadastro.
+ */
+export function contaQuitada(pago: number, cadastro: number, p: PagamentosCasa | undefined, cadastros = 1): boolean {
+  return !!p && p.feitos >= Math.max(1, p.usuais, cadastros) && pago >= cadastro * 0.5;
 }
 
 export interface ProjecaoMes {
@@ -403,9 +418,11 @@ export function computeRitmo(base: ProjecaoBase, atual: ProjecaoMes, hoje: strin
 /**
  * N13 (auditoria 13/10): o cadastro manda na previsão (a média real da categoria sai). Se no mês saiu mais
  * de 10% acima do que está cadastrado na categoria, o cadastro provavelmente ficou velho — avisar.
+ * 29/12: e também 10% abaixo, com a conta do mês já quitada (cadastro alto reserva dinheiro que não vai sair).
  */
 export function avisosDeCadastro(
   compromissos: readonly CompromissoManual[], realizadoPorCategoria: Record<string, number>, mes: string,
+  pagamentos?: Record<string, PagamentosCasa>,
 ): { categoria: string; nomes: string[]; cadastro: number; realizado: number }[] {
   const porCat = new Map<string, { nomes: string[]; soma: number }>();
   for (const c of compromissos.filter((x) => compromissoAtivoNoMes(x, mes))) {
@@ -415,7 +432,8 @@ export function avisosDeCadastro(
   const out = [];
   for (const [categoria, g] of Array.from(porCat)) {
     const realizado = realizadoPorCategoria[categoria] ?? 0;
-    if (g.soma > 0 && realizado > g.soma * 1.1) out.push({ categoria, nomes: g.nomes, cadastro: Math.round(g.soma * 100) / 100, realizado });
+    const abaixo = realizado < g.soma * 0.9 && contaQuitada(realizado, g.soma, pagamentos?.[categoria], g.nomes.length);
+    if (g.soma > 0 && (realizado > g.soma * 1.1 || abaixo)) out.push({ categoria, nomes: g.nomes, cadastro: Math.round(g.soma * 100) / 100, realizado });
   }
   return out;
 }
@@ -471,17 +489,26 @@ export function computeProjecao(base: ProjecaoBase, horizonMeses: number, hoje: 
     // R$1000 já pago, descontar em cada um zerava os dois (some R$1000 da conta).
     const pagoPorCategoria: Record<string, number> = {};
     const pagoCasalConsumido: Record<string, number> = {};
+    // 29/12: categoria com a conta do mês já paga não deixa resto (comparada com a soma dos cadastros dela)
+    const cadastroPorCategoria: Record<string, number> = {};
+    const cadastros: Record<string, number> = {};
+    for (const c of ativos) {
+      cadastroPorCategoria[c.categoria] = (cadastroPorCategoria[c.categoria] ?? 0) + (c.valorCheio ?? c.valor);
+      cadastros[c.categoria] = (cadastros[c.categoria] ?? 0) + 1;
+    }
     const despesaManual = ativos.reduce((s, c) => {
       // visão individual, compromisso do casal: o que falta é a parte da pessoa no que falta AO CASAL
       // (se o outro pagou a conta inteira, não falta nada para ninguém)
       if (c.parte !== undefined && c.valorCheio !== undefined && mc.casaNoMesCasalPorCategoria) {
         const jaPago = mc.casaNoMesCasalPorCategoria[c.categoria] ?? 0;
+        if (contaQuitada(jaPago, cadastroPorCategoria[c.categoria], mc.casaPagamentosCasalPorCategoria?.[c.categoria], cadastros[c.categoria])) return s;
         const consumido = pagoCasalConsumido[c.categoria] ?? 0;
         const abate = Math.min(c.valorCheio, Math.max(0, jaPago - consumido));
         pagoCasalConsumido[c.categoria] = consumido + abate;
         return s + c.parte * (c.valorCheio - abate);
       }
       const jaPago = mc.casaNoMesPorCategoria[c.categoria] ?? 0;
+      if (contaQuitada(jaPago, cadastroPorCategoria[c.categoria], mc.casaPagamentosPorCategoria?.[c.categoria], cadastros[c.categoria])) return s;
       const consumido = pagoPorCategoria[c.categoria] ?? 0;
       const abate = Math.min(c.valor, Math.max(0, jaPago - consumido));
       pagoPorCategoria[c.categoria] = consumido + abate;

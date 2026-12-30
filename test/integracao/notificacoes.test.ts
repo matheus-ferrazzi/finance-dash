@@ -18,6 +18,7 @@ describe.skipIf(!url)('notificações no worker (integração)', () => {
     await pool.query(`CREATE TABLE financas_backup (feito_em timestamptz, ok boolean, n8n_ok boolean, n8n_workflows int,
       puxado_em timestamptz, tamanho_bytes bigint, tabelas int, erro text, restore_ok boolean, restore_em timestamptz, r2_ok boolean)`);
     await pool.query(readFileSync('db/migrations/008_notificacoes.sql', 'utf8'));
+    await pool.query(readFileSync('db/migrations/025_servidor_atualizacoes.sql', 'utf8'));
   });
   afterAll(async () => { await pool?.end(); });
 
@@ -137,5 +138,27 @@ describe.skipIf(!url)('notificações no worker (integração)', () => {
     expect(await f.backup()).toMatchObject({ tamanho: 1048576, tabelas: 30, falhas_24h: 0 });
     const fora = criarFontes(pool, 'http://painel', (async () => ({ ok: false, status: 502, json: async () => ({}) })) as any);
     await expect(fora.ritmo()).rejects.toThrow('painel HTTP 502');
+  });
+
+  it('29/12: falha de um banco só chega ao aviso com o motivo; e as atualizações da VPS', async () => {
+    const f = criarFontes(pool, 'http://x', (async () => ({ ok: true, json: async () => ({}) })) as any);
+    await pool.query(`DELETE FROM pluggy_execucoes`);
+    const nova = (tarefa: string, erro: string | null, contagens: object) => pool.query(
+      `INSERT INTO pluggy_execucoes (tarefa, modo, inicio, fim, ok, contagens, erro) VALUES ($1, 'real', now() - interval '1 hour', now(), false, $2, $3)`,
+      [tarefa, JSON.stringify(contagens), erro]);
+    await nova('saldos', null, { falhas: ['B1/R/Débito: Pluggy HTTP 504 em /auth', 'B1/R/Débito: Pluggy HTTP 504 em /auth'] });
+    await nova('itens', 'caiu tudo', {});
+    await nova('faturas', null, {});
+    let t = await (f as any).tecnico();
+    const motivo = Object.fromEntries(t.saude.falhas.map((x: any) => [x.tarefa, x.erro]));
+    expect(motivo).toEqual({ saldos: 'B1/R/Débito: Pluggy HTTP 504 em /auth', itens: 'caiu tudo', faturas: null });
+    await pool.query(`DELETE FROM pluggy_execucoes`);
+
+    expect(t.atualizacoes).toBeNull(); // nunca medido
+    await pool.query(`INSERT INTO financas_servidor (verificado_em, listas_em, seguranca, seguranca_desde, imagens)
+      VALUES (now() - interval '2 hours', now() - interval '30 hours', 4, now() - interval '3 days 1 hour', '["postgres"]')`);
+    t = await (f as any).tecnico();
+    expect(t.atualizacoes).toMatchObject({ h_verificado: 2, h_listas: 30, seguranca: 4, dias_seguranca: 3, dias_reinicio: null, imagens: ['postgres'] });
+    expect(typeof t.atualizacoes.dia).toBe('number');
   });
 });

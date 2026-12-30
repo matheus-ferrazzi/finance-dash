@@ -85,6 +85,13 @@ if [[ "$ALVO" == painel || "$ALVO" == ambos ]]; then
     c=$(docker run --rm --network n8n-docker_n8n_network curlimages/curl:latest -s -o /dev/null -w "%{http_code}" "http://finance-dashboard:3000$r")
     echo "  $r $c"; [[ "$c" == 200 ]] || FALHAS=$((FALHAS+1))
   done
+  # 29/12: gravar sem o login do Access tem que ser recusado. Rota inexistente de propósito: não grava nada
+  if docker exec finance-dashboard printenv ACCESS_AUD >/dev/null 2>&1; then
+    c=$(docker run --rm --network n8n-docker_n8n_network curlimages/curl:latest -s -o /dev/null -w "%{http_code}" -X POST http://finance-dashboard:3000/api/nao-existe)
+    echo "  gravar sem login $c (esperado 401)"; [[ "$c" == 401 ]] || FALHAS=$((FALHAS+1))
+  else
+    echo "  ATENÇÃO: ACCESS_AUD não configurado, o painel não confere o login nas rotas que gravam"
+  fi
 fi
 if [[ "$ALVO" == worker || "$ALVO" == ambos ]]; then
   # 17/10: lê o log uma vez; `docker logs | grep -q` com pipefail dava falha falsa (o grep fecha o pipe cedo)

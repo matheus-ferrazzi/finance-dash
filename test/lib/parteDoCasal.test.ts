@@ -29,7 +29,7 @@ describe('parte do casal na visão individual', () => {
 describe('mês em andamento na visão individual', () => {
   it('quem paga a conta inteira não deixa a outra pessoa "devendo" a parte dela: as duas somam o casal', async () => {
     const { computeProjecao } = await import('../../src/lib/previsao');
-    const { baseFake } = await import('./previsao.test');
+    const { baseFake } = await import('./baseFake');
     const aluguel = c(1, 'Housing', 1000);
     const hoje = '2026-08-15';
     const mc = (casa: Record<string, number>, casal?: Record<string, number>) =>
@@ -41,9 +41,17 @@ describe('mês em andamento na visão individual', () => {
     expect(casal).toBe(0);
     expect(m + a).toBe(casal);
   });
+  it('conta do casal já paga abaixo do cadastro não deixa resto para ninguém', async () => {
+    const { computeProjecao } = await import('../../src/lib/previsao');
+    const { baseFake } = await import('./baseFake');
+    const mc = { recebidoPorFonte: {}, receitaAgendada: 0, receitasAReceber: [], variavelJaGasto: 0, agendadoRestante: 0, faturaJaPaga: 0,
+      casaNoMesPorCategoria: {}, casaPagamentosPorCategoria: {}, casaNoMesCasalPorCategoria: { Electricity: 80 }, casaPagamentosCasalPorCategoria: { Electricity: { feitos: 1, usuais: 1 } } };
+    const b = baseFake({ compromissosManuais: aplicarParteDoCasal([c(1, 'Electricity', 100)], 'Ariane', { Electricity: 0.5 }), mesCorrente: mc as any });
+    expect(computeProjecao(b, 0, '2026-08-15')[0].despesaManual).toBe(0);
+  });
   it('conta ainda não paga: cada um espera a sua parte', async () => {
     const { computeProjecao } = await import('../../src/lib/previsao');
-    const { baseFake } = await import('./previsao.test');
+    const { baseFake } = await import('./baseFake');
     const mc = { recebidoPorFonte: {}, receitaAgendada: 0, receitasAReceber: [], variavelJaGasto: 0, agendadoRestante: 0, faturaJaPaga: 0, casaNoMesPorCategoria: {}, casaNoMesCasalPorCategoria: {} };
     const b = baseFake({ compromissosManuais: aplicarParteDoCasal([c(1, 'Housing', 1000)], 'Ariane', { Housing: 0.3 }), mesCorrente: mc as any });
     expect(computeProjecao(b, 0, '2026-08-15')[0].despesaManual).toBe(300);

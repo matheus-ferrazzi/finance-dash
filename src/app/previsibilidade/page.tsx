@@ -141,7 +141,8 @@ export default async function Previsibilidade(
 
       <div className="mt-4">
         <PrevisibilidadeClient parcelados={parcelados} manuais={base.compromissosCadastrados}
-          avisos={avisosDeCadastro(base.compromissosCadastrados, base.mesCorrente.casaNoMesCasalPorCategoria ?? base.mesCorrente.casaNoMesPorCategoria, hoje.slice(0, 7))} />
+          avisos={avisosDeCadastro(base.compromissosCadastrados, base.mesCorrente.casaNoMesCasalPorCategoria ?? base.mesCorrente.casaNoMesPorCategoria, hoje.slice(0, 7),
+            base.mesCorrente.casaPagamentosCasalPorCategoria ?? base.mesCorrente.casaPagamentosPorCategoria)} />
       </div>
     </div>
   );

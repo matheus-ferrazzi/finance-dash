@@ -149,3 +149,45 @@ describe('erro da Pluggy com o motivo', () => {
     await expect(c.item('item-1')).rejects.toThrow(/^Pluggy HTTP 400 em \/items\/item-1$/);
   });
 });
+
+// revisão 29/12: em 28 e 29/11 o /auth respondeu 502/504 e a conta da vez falhava na primeira (o resto já tentava de novo)
+describe('login na Pluggy', () => {
+  /** fetch falso: o /auth sai da fila; o resto responde sempre 200 */
+  const comAuth = (fila: number[]) => {
+    const chamadas: string[] = [];
+    const sinais: unknown[] = [];
+    const fn = (async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url);
+      chamadas.push(u.replace('https://api.pluggy.ai', ''));
+      sinais.push(init?.signal);
+      if (!u.endsWith('/auth')) return new Response(JSON.stringify({ id: 'item-1' }), { status: 200 });
+      const st = fila.shift() ?? 200;
+      if (st === 0) throw new TypeError('fetch failed');
+      return new Response(JSON.stringify({ apiKey: 'chave' }), { status: st });
+    }) as typeof fetch;
+    return { fn, chamadas, sinais };
+  };
+
+  it('tenta de novo em 502, 504 e erro de rede', async () => {
+    for (const fila of [[502, 504], [0, 502]]) {
+      const f = comAuth(fila);
+      expect((await new PluggyClient(creds, f.fn, semEspera).item('item-1')).id).toBe('item-1');
+      expect(f.chamadas).toEqual(['/auth', '/auth', '/auth', '/items/item-1']);
+    }
+  });
+  it('desiste depois de 3 tentativas, dizendo que foi no /auth', async () => {
+    const f = comAuth([502, 502, 502, 502]);
+    await expect(new PluggyClient(creds, f.fn, semEspera).item('item-1')).rejects.toMatchObject({ status: 502, caminho: '/auth' });
+    expect(f.chamadas.length).toBe(3);
+  });
+  it('chave recusada (401) não repete', async () => {
+    const f = comAuth([401]);
+    await expect(new PluggyClient(creds, f.fn, semEspera).item('item-1')).rejects.toMatchObject({ status: 401, caminho: '/auth' });
+    expect(f.chamadas.length).toBe(1);
+  });
+  it('toda chamada tem tempo limite', async () => {
+    const f = comAuth([]);
+    await new PluggyClient(creds, f.fn, semEspera).item('item-1');
+    expect(f.sinais.every((s) => s instanceof AbortSignal)).toBe(true);
+  });
+});

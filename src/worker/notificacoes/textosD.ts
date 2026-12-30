@@ -57,6 +57,27 @@ export interface DadosTecnico {
   bot?: { falhas24h: number; modelosSumidos: string[] };
   /** 20/11: saldo pré-pago da Serverspace (a VPS); `dias` = saldo ÷ custo diário; sem leitura, `saldo` nulo e `erro` */
   servidor?: { saldo: number | null; dias: number | null; limiteDias: number; erro?: string };
+  /** 29/12: atualizações da VPS (financas_servidor); null = nunca medido ou não deu para ler */
+  atualizacoes?: AtualizacoesVps | null;
+}
+export interface AtualizacoesVps {
+  h_verificado: number | null; h_listas: number | null; seguranca: number;
+  dias_seguranca: number | null; dias_reinicio: number | null; imagens: string[]; dia: number;
+}
+
+/** 29/12: a VPS está sendo atualizada? Segurança parada, reinício esquecido e, no começo do mês, imagens com versão nova. */
+export function linhasAtualizacoes(a: AtualizacoesVps | null): string[] {
+  if (!a || (a.h_verificado ?? 999) > 50) return ['🔴 Atualizações da VPS: a checagem diária parou, ver /root/checar_atualizacoes.sh'];
+  const l: string[] = [];
+  const dias = (n: number) => `${n} dia${n === 1 ? '' : 's'}`;
+  if ((a.h_listas ?? 999) > 72) l.push('🔴 Atualizações da VPS: a lista de pacotes não é renovada há mais de 3 dias, a atualização automática parou');
+  if (a.seguranca > 0 && (a.dias_seguranca ?? 0) >= 3) {
+    l.push(`🔴 VPS com ${a.seguranca} correç${a.seguranca === 1 ? 'ão' : 'ões'} de segurança pendente${a.seguranca === 1 ? '' : 's'} há ${dias(a.dias_seguranca!)}, a atualização automática não instalou`);
+  }
+  // o reinício é manual: uma semana de folga e depois uma vez por semana
+  if (a.dias_reinicio !== null && a.dias_reinicio >= 7 && a.dias_reinicio % 7 === 0) l.push(`🟡 VPS precisa reiniciar para usar a atualização instalada há ${dias(a.dias_reinicio)}`);
+  if (a.dia <= 3 && a.imagens.length) l.push(`🟡 Versão nova de ${juntar(a.imagens)}, atualizar as imagens (Runbook)`);
+  return l;
 }
 
 const brl = (v: unknown) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -352,6 +373,7 @@ export function montarTecnico(d: DadosTecnico): string | null {
         : `🟡 Saldo da Serverspace: ${quanto}, recarregar no painel antes que a máquina pare`);
     }
   }
+  if (d.atualizacoes !== undefined) linhas.push(...linhasAtualizacoes(d.atualizacoes));
   if (!linhas.length) return null;
   // 19/10: o primeiro problema no título, sem a instrução (o que vem depois da primeira vírgula)
   const primeiro = linhas[0].replace(/^\S+\s/, '').split(', ')[0];

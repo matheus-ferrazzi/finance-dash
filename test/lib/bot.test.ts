@@ -23,6 +23,11 @@ describe('montarComparar', () => {
     expect(r.diferenca).toBe(-100); expect(r.pct).toBe(-14.3);
     expect(r.grupos[0]).toEqual({ nome: 'Comer fora', a: 100, b: 300, diferenca: -200 });
   });
+  // 29/12: "mercado comparado com o mês passado" não tinha como pedir o grupo; o modelo fazia a conta por fora e um mês sumia
+  it('com grupo: só ele entra nos totais', () => {
+    const r = montarComparar(m({ Groceries: 500, 'Eating out': 100 }), m({ Groceries: 400, 'Eating out': 300 }), undefined, undefined, 'Mercado');
+    expect([r.totalA, r.totalB, r.diferenca]).toEqual([500, 400, 100]);
+  });
   it('base zero: pct null', () => {
     expect(montarComparar(m({ Groceries: 10 }), m({})).pct).toBeNull();
   });

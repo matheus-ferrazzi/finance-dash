@@ -15,6 +15,7 @@ describe('ferramentas', () => {
   });
   it('caminho: query com período, pessoa ("eu" vira quem perguntou) e grupo; nome desconhecido → null', () => {
     expect(caminhoDa('gasto_periodo', { periodo: 'este_mes', pessoa: 'eu', grupo: 'Mercado' }, 'Ariane')).toBe('/api/bot/gasto?periodo=este_mes&pessoa=Ariane&grupo=Mercado');
+    expect(caminhoDa('comparar', { periodo_a: 'este_mes', periodo_b: 'mes_passado', grupo: 'Mercado' }, 'Matheus')).toBe('/api/bot/comparar?periodo=este_mes&periodo_b=mes_passado&pessoa=casal&grupo=Mercado');
     expect(caminhoDa('comparar', { periodo_a: 'este_mes', periodo_b: 'mes_passado' }, 'Matheus')).toBe('/api/bot/comparar?periodo=este_mes&periodo_b=mes_passado&pessoa=casal');
     expect(caminhoDa('simular_compra', { valor_total: 3000, parcelas: 10 }, 'Matheus')).toBe('/api/bot/simular?valor_total=3000&parcelas=10');
     expect(caminhoDa('trilha', {}, 'Matheus')).toBe('/api/bot/trilha');
@@ -39,7 +40,8 @@ describe('formatar (texto montado da trava)', () => {
     expect(t).toContain(`*hoje dá pra gastar ${reais(50)}* sem passar do combinado do mês.`);
     expect(t).toContain(`🏦 Juntando as contas, tem ${brl(900)}\n⏱️ Saldo do B (X) de 27/12`);
     expect(t).toContain(`🎯 O combinado é gastar até ${reais(4000)} no mês, e já foram ${reais(3000)}`);
-    expect(t).toContain(`📈 No fim do mês deve ter ${reais(500)} na conta, pelo jeito que vocês costumam gastar\n📉 Se continuar como nestes dias, devem faltar ${reais(20)}`);
+    expect(t).toContain(`📈 No fim do mês deve ter ${reais(500)} na conta, pelo jeito que vocês costumam gastar`);
+    expect(t).not.toContain('Se continuar como nestes dias'); // 29/12: dois finais opostos na mesma resposta confundiam
     // auditoria 18/10: sem faixa calibrada é "pela média"; calibrada afirma
     const sit = { mesLabel: 'out/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 10, fechaCom: -500, link: '/' };
     expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null }, 'https://p')).toContain('🗓️ Se nada mudar, não sai do vermelho nos próximos 24 meses');
@@ -232,5 +234,37 @@ describe('busca e calculadora montadas', () => {
     const t = formatar('mensagens_do_zeca', { mensagens: [{ tipo: 'vence', quando: 'q', texto: 'x' }, { tipo: 'mes-novo', quando: 'q', texto: 'y' }] }, 'https://p');
     expect(t).toContain('(vence amanhã)');
     expect(t).toContain('(mês novo)');
+  });
+});
+
+// 29/12: resposta lida por quem tem dificuldade com número
+describe('comparar um grupo e contas marcadas', () => {
+  it('comparar com grupo diz o grupo e não repete a linha dele', () => {
+    const t = formatar('comparar', { a: 'dez/26', b: 'nov/26', pessoa: 'casal', grupo: 'Mercado', totalA: 100, totalB: 130, diferenca: -30, pct: -23.1, grupos: [{ nome: 'Mercado', a: 100, b: 130, diferenca: -30 }], link: '/gastos' }, 'https://p');
+    expect(t).toContain('📊 Mercado: dez/26 comparado com nov/26 (casal)');
+    expect(t).toContain(`${brl(30)} a menos`);
+    expect(t).not.toContain('⬇️');
+  });
+  it('conta marcada que o banco não confirmou: sem ponto de interrogação', () => {
+    const t = formatar('contas_do_mes', { mesLabel: 'dez/26', pagas: [{}, {}], falta: [], aConfirmar: [{ nome: 'Compra', valor: 80 }], totalFalta: 80, link: '/contas' }, 'https://p');
+    expect(t).not.toMatch(/[❔❓?]/);
+    expect(t).toContain('⏳ Compra');
+    expect(t).toContain('✅ 2 já pagas');
+  });
+});
+
+describe('respostas que podiam enganar (29/12)', () => {
+  const compra = { valorTotal: 3000, parcelas: 10, parcela: 300, mesQueFura: null, link: '/simulador' };
+  it('já falta dinheiro sem a compra: nunca diz que cabe', () => {
+    const t = formatar('simular_compra', { ...compra, cabe: true, cabeProvavel: true, aprofunda: 3000 }, 'https://p');
+    expect(t).not.toMatch(/✅|Cabe/);
+    expect(t).toContain('⚠️ Já vai faltar dinheiro nos próximos meses, mesmo sem ela');
+    expect(t).toContain(`No mês mais apertado, ela faz faltar mais ${brl(3000)}`);
+  });
+  it('"quando sai do vermelho?" com o mês atual no azul: responde', () => {
+    const sit = { mesLabel: 'dez/26', dapraGastarHoje: 50, ritmoAtualDia: 80, diasRestantes: 2, fechaCom: 400, link: '/' };
+    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: null }, 'https://p')).toContain('🗓️ Se nada mudar, vai faltar dinheiro nos próximos meses, e a conta não sai do vermelho em 24 meses');
+    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: 'mai/27' }, 'https://p')).toContain('🗓️ Se nada mudar, vai faltar dinheiro nos próximos meses, e a conta só sai do vermelho em mai/27');
+    expect(formatar('situacao_mes', { ...sit, saiDoVermelho: 'dez/26' }, 'https://p')).not.toContain('🗓️');
   });
 });

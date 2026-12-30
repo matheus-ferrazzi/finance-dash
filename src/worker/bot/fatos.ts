@@ -1,6 +1,8 @@
 // 29/12 (item 5): o modelo não escreve número. No "por quê", o código entrega fatos prontos (frase com rótulo, período e
 // valor), o modelo escreve só a ligação e cita cada um por [[f1]]; aqui a citação vira a frase. Número, valor, mês ou
 // nome interno fora de citação, citação que não existe ou nenhuma citação: o texto é barrado e vai o montado.
+import { fimDoMes, reais, reaisAte } from '../../lib/emPalavras';
+import { num, V } from './corrido';
 import { formatar, O_QUE } from './ferramentas';
 
 const brl = (v: unknown) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -18,9 +20,27 @@ const CONTA: [RegExp, string][] = [
   [/^Ritmo: o dia a dia/, 'O dia a dia'],
   [/^(Nesse passo|Pela média): /, '$1, '],
 ];
+// 29/12: as linhas conhecidas viram frases curtas; sem centavos e sem a conta no meio
+const fim = (v: string) => { const f = fimDoMes(num(v)); return f.charAt(0).toLowerCase() + f.slice(1); };
+const SIMPLES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [new RegExp(`^Origem: nas contas tem ${V}(?: e ainda entram ${V} este mês)?`), (m) => `Juntando as contas, vocês têm ${reais(num(m[1]))}${m[2] ? ` e ainda entram ${reais(num(m[2]))} este mês` : ''}.`],
+  [new RegExp(`^Dá pra gastar: .+ dá ${V} por dia\\.$`), (m) => `Dá pra gastar até ${reaisAte(num(m[1]))} por dia.`],
+  [new RegExp(`^Meta: de ${V} já foram ${V}(?: e ${V} )?.* dá ${V}( por dia)?`), (m) => `O combinado é gastar até ${reais(num(m[1]))} no mês, e já foram ${reais(num(m[2]))}.${
+    m[3] ? ` Outros ${reais(num(m[3]))} ainda vão ser cobrados.` : ''} ${num(m[4]) >= 1 ? `Por isso dá pra gastar até ${reaisAte(num(m[4]))} ${m[5] ? 'por dia' : 'hoje'}.` : 'Por isso é melhor não gastar.'}`],
+  [new RegExp(`^Ritmo: .+ dias, ${V} por dia\\.$`), (m) => `O gasto do dia a dia tem sido de uns ${reais(num(m[1]))} por dia.`],
+  [new RegExp(`^Nesse passo: .+ fecha em ${V}\\.$`), (m) => `Se continuar assim, ${semFim(m[1])}.`],
+  [new RegExp(`^Pela média: .+ fecha em ${V}\\.$`), (m) => `Pelo jeito que vocês costumam gastar, ${fim(m[1])}.`],
+];
+const semFim = (v: string) => (num(v) < 0 ? `devem faltar ${reais(-num(v))} na conta no fim do mês` : fim(v));
 /** As frases de explicacaoDaConta, cada uma inteira sozinha (a "corrida" emenda uma na outra). */
 export function frasesDaConta(linhas: string[]): string[] {
-  return linhas.map((l) => { const r = CONTA.find(([re]) => re.test(l)); return r ? l.replace(r[0], r[1]) : l; });
+  // quando o combinado é o limite que vale, o "dá pra gastar" da conta é outro número: não vai
+  const temMeta = linhas.some((l) => l.startsWith('Meta: '));
+  return linhas.filter((l) => !(temMeta && l.startsWith('Dá pra gastar: '))).map((l) => {
+    for (const [re, f] of SIMPLES) { const m = re.exec(l); if (m) return f(m); }
+    const r = CONTA.find(([re]) => re.test(l));
+    return (r ? l.replace(r[0], r[1]) : l).replace(new RegExp(V, 'g'), (v) => reais(num(v)));
+  });
 }
 
 const ponto = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
@@ -44,9 +64,8 @@ export function fatosDe(nome: string, d: any): string[] {
         ...(d.divida > 0 ? [`Fora do total, ${brl(d.divida)} pagando dívida antiga em ${d.periodo}.`] : [])];
     case 'comparar': {
       const dif = (v: number) => (v === 0 ? 'igual' : `${brl(Math.abs(v))} a ${v > 0 ? 'mais' : 'menos'}`);
-      const pct = d.pct == null ? '' : ` (${Math.abs(d.pct).toLocaleString('pt-BR')}%)`;
-      return [`O gasto ${casal(d.pessoa)} foi de ${brl(d.totalA)} em ${d.a} e de ${brl(d.totalB)} em ${d.b}, ${dif(d.diferenca)}${pct}.`,
-        ...(d.grupos ?? []).slice(0, 8).map((g: any) => `${g.nome}: ${brl(g.a)} em ${d.a} e ${brl(g.b)} em ${d.b}, ${dif(g.diferenca)}.`)];
+      return [`O gasto ${casal(d.pessoa)}${d.grupo ? ` com ${d.grupo}` : ''} foi de ${brl(d.totalA)} em ${d.a} e de ${brl(d.totalB)} em ${d.b}, ${dif(d.diferenca)}.`,
+        ...(d.grupo ? [] : d.grupos ?? []).slice(0, 8).map((g: any) => `${g.nome}: ${brl(g.a)} em ${d.a} e ${brl(g.b)} em ${d.b}, ${dif(g.diferenca)}.`)];
     }
     case 'consultar':
       return [...linhasDoTexto(formatar(nome, { ...d, linhas: [], cortadas: 0, regra: '', link: undefined }, '')),

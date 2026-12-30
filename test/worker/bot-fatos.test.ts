@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { reais } from '../../src/lib/emPalavras';
+import { explicacaoDaConta } from '../../src/lib/previsao';
 import { escrever, fatosDe, frasesDaConta, operandosSemOrigem } from '../../src/worker/bot/fatos';
 
 // 29/12 (item 5): no "por quê", o modelo só escreve a ligação e cita os fatos; número, data e valor são do código
@@ -39,16 +41,16 @@ describe('fatos prontos', () => {
       'Dá pra gastar: R$ 8,00 divididos por 4 dias (contando hoje) dá R$ 2,00 por dia.', 'Ritmo: o dia a dia somou R$ 9,00.',
       'Nesse passo: R$ 3,00 por dia são R$ 12,00.', 'Formato: desconhecido.',
     ])).toEqual([
-      'Nas contas tem R$ 10,00 e não entra mais nada este mês.', 'Sobram R$ 8,00 para o dia a dia até o fim do mês.',
-      'A sobra de R$ 8,00 dividida por 4 dias (contando hoje) dá R$ 2,00 por dia.', 'O dia a dia somou R$ 9,00.',
-      'Nesse passo, R$ 3,00 por dia são R$ 12,00.', 'Formato: desconhecido.',
+      `Juntando as contas, vocês têm ${reais(10)}.`, `Sobram ${reais(8)} para o dia a dia até o fim do mês.`,
+      `Dá pra gastar até ${reais(2)} por dia.`, `O dia a dia somou ${reais(9)}.`,
+      `Nesse passo, ${reais(3)} por dia são ${reais(12)}.`, 'Formato: desconhecido.',
     ]);
   });
   it('gasto, comparação e consulta: cada fato leva o rótulo e o período', () => {
     expect(fatosDe('gasto_periodo', { periodo: 'out/26', pessoa: 'Ariane', grupo: null, total: 450, itens: [{ nome: 'Mercado', valor: 400 }] }))
       .toEqual([`O gasto de Ariane em out/26 foi de ${brl(450)}.`, `Mercado: ${brl(400)}, em out/26.`]);
     expect(fatosDe('comparar', { a: 'out/26', b: 'set/26', pessoa: 'casal', totalA: 300, totalB: 200, diferenca: 100, pct: 50, grupos: [{ nome: 'Lazer', a: 30, b: 50, diferenca: -20 }] }))
-      .toEqual([`O gasto do casal foi de ${brl(300)} em out/26 e de ${brl(200)} em set/26, ${brl(100)} a mais (50%).`, `Lazer: ${brl(30)} em out/26 e ${brl(50)} em set/26, ${brl(20)} a menos.`]);
+      .toEqual([`O gasto do casal foi de ${brl(300)} em out/26 e de ${brl(200)} em set/26, ${brl(100)} a mais.`, `Lazer: ${brl(30)} em out/26 e ${brl(50)} em set/26, ${brl(20)} a menos.`]);
     expect(fatosDe('consultar', { oQue: 'gastos', filtro: '"padaria"', periodo: 'out/26', pessoa: 'casal', total: 90, qtd: 3, linhas: [{ chave: '05/10', valor: 60, qtd: 2 }] }))
       .toEqual([`Gastos em out/26 (casal, "padaria"): ${brl(90)} em 3 lançamentos.`, `05/10: ${brl(60)} (gastos em out/26).`]);
   });
@@ -64,5 +66,22 @@ describe('calculadora só com número que tem origem', () => {
     expect(operandosSemOrigem('(1086.14 - 50.5) / 30 * 100', origem)).toEqual([]);
     expect(operandosSemOrigem('3000 / 2500.75', origem)).toEqual([]);
     expect(operandosSemOrigem('1086.41 - 950', origem)).toEqual(['1086.41', '950']);
+  });
+});
+
+// 29/12: os fatos saíam com a conta inteira ("R$ 206,67 por dia em 3 dias são R$ 620,00; … menos isso fecha em …")
+describe('fatos da conta em palavras simples', () => {
+  const conta = { saldoNasContas: 700, aindaEntra: 0, saiContas: 100, saiCasa: 0, saiFaturas: 0, sobraDiaADia: 600, diasContandoHoje: 3, dapraGastar: 200,
+    gastoDoRitmo: 5600, diasDoRitmo: 28, ritmoPorDia: 200.4, gastoNessePasso: 900, nessePassoFechaEm: -300.2, diaADiaPelaMedia: 100, pelaMediaFechaEm: 500 };
+  it('cada fato é uma frase curta, sem centavos e sem a conta', () => {
+    expect(frasesDaConta(explicacaoDaConta(conta as any))).toEqual([
+      `Juntando as contas, vocês têm ${reais(700)}.`, `Ainda saem ${reais(100)} de contas fixas.`, `Sobram ${reais(600)} para o dia a dia até o fim do mês.`,
+      `Dá pra gastar até ${reais(200)} por dia.`, `O gasto do dia a dia tem sido de uns ${reais(200)} por dia.`,
+      `Se continuar assim, devem faltar ${reais(300)} na conta no fim do mês.`, `Pelo jeito que vocês costumam gastar, no fim do mês deve ter ${reais(500)} na conta.`,
+    ]);
+  });
+  it('com o combinado valendo, só um "dá pra gastar"', () => {
+    const f = frasesDaConta(explicacaoDaConta({ ...conta, meta: { meta: 7000, gasto: 6900, comprometido: 50, porDia: 16.9 } } as any));
+    expect(f.filter((x) => /[Dd]á pra gastar/.test(x))).toEqual([`O combinado é gastar até ${reais(7000)} no mês, e já foram ${reais(6900)}. Outros ${reais(50)} ainda vão ser cobrados. Por isso dá pra gastar até ${reais(16)} por dia.`]);
   });
 });

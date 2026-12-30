@@ -16,7 +16,7 @@ export const TOOLS = [
   fn('situacao_mes', 'Quanto dá pra gastar hoje, saldo nas contas, meta de gastos, ritmo por dia, como o mês fecha e quando sai do vermelho.'),
   fn('gasto_periodo', 'Total gasto num período, dividido por grupo (ou por categoria dentro de um grupo).', { periodo: PERIODO, pessoa: PESSOA, grupo: GRUPO }, ['periodo']),
   fn('maiores_gastos', 'Os maiores lançamentos de gasto de um período (até 10).', { periodo: PERIODO, pessoa: PESSOA, grupo: GRUPO }, ['periodo']),
-  fn('comparar', 'Compara o gasto de dois períodos, por grupo, com a diferença pronta.', { periodo_a: PERIODO, periodo_b: PERIODO, pessoa: PESSOA }, ['periodo_a', 'periodo_b']),
+  fn('comparar', 'Compara o gasto de dois períodos, de tudo ou de um grupo só, com a diferença pronta. Use sempre que a pergunta compara meses.', { periodo_a: PERIODO, periodo_b: PERIODO, pessoa: PESSOA, grupo: GRUPO }, ['periodo_a', 'periodo_b']),
   fn('faturas', 'Faturas dos cartões: valor, vencimento e se já foram pagas.'),
   fn('contas_do_mes', 'Contas fixas do mês: pagas, em falta (com vencimento) e a confirmar.'),
   fn('trilha', 'Fase atual da trilha (dívidas → sobrar → reserva → patrimônio), próximo passo e reserva.'),
@@ -67,7 +67,7 @@ export function caminhoDa(nome: string, args: Record<string, unknown>, quem: str
   if (nome === 'gasto_periodo' || nome === 'maiores_gastos') {
     q.set('periodo', String(args.periodo ?? '')); pessoa(); if (args.grupo) q.set('grupo', String(args.grupo));
   } else if (nome === 'comparar') {
-    q.set('periodo', String(args.periodo_a ?? '')); q.set('periodo_b', String(args.periodo_b ?? '')); pessoa();
+    q.set('periodo', String(args.periodo_a ?? '')); q.set('periodo_b', String(args.periodo_b ?? '')); pessoa(); if (args.grupo) q.set('grupo', String(args.grupo));
   } else if (nome === 'consultar') {
     for (const c of CAMPOS_CONSULTA) {
       if (c === 'pessoa') { pessoa(); continue; }
@@ -105,11 +105,13 @@ export function formatar(nome: string, d: any, painel: string): string {
       if (d.saldoVelho) l.push(`⏱️ Saldo do ${d.saldoVelho}`);
       if (d.meta) l.push(`🎯 O combinado é gastar até ${reais(d.meta.meta)} no mês, e já foram ${reais(d.meta.gasto)}`);
       l.push(`${d.fechaCom < 0 ? '📉' : '📈'} ${fimDoMes(d.fechaCom)}, pelo jeito que vocês costumam gastar`);
-      if (typeof d.nessePassoFechaEm === 'number' && d.diasRestantes > 0) l.push(`${d.nessePassoFechaEm < 0 ? '📉' : '📈'} Se continuar como nestes dias, ${d.nessePassoFechaEm < 0 ? `devem faltar ${reais(-d.nessePassoFechaEm)}` : `devem sobrar ${reais(d.nessePassoFechaEm)}`}`);
       // auditoria 18/10: sem a faixa calibrada a projeção longa é só a média — não vira certeza
       if (d.fechaCom < 0) {
         const media = d.calibrada ? '' : 'Se nada mudar, ';
         l.push(d.saiDoVermelho ? `🗓️ ${media}${media ? 's' : 'S'}ai do vermelho em ${d.saiDoVermelho}` : `🗓️ ${media}${media ? 'n' : 'N'}ão sai do vermelho nos próximos 24 meses`);
+      } else if (d.saiDoVermelho !== undefined && d.saiDoVermelho !== d.mesLabel) {
+        // 29/12: com o mês atual no azul, "quando sai do vermelho?" ficava sem resposta
+        l.push(`🗓️ Se nada mudar, vai faltar dinheiro nos próximos meses, e a conta ${d.saiDoVermelho ? `só sai do vermelho em ${d.saiDoVermelho}` : 'não sai do vermelho em 24 meses'}`);
       }
       break;
     }
@@ -134,10 +136,10 @@ export function formatar(nome: string, d: any, painel: string): string {
       if (!d.itens.length) l.push('💤 Nenhum gasto no período.');
       break;
     case 'comparar':
-      l.push(`📊 Gasto de ${d.a} comparado com ${d.b} (${quem(d.pessoa)})`);
+      l.push(`📊 ${d.grupo ? `${d.grupo}:` : 'Gasto de'} ${d.a} comparado com ${d.b} (${quem(d.pessoa)})`);
       l.push(`💰 ${brl(d.totalA)} em ${d.a} e ${brl(d.totalB)} em ${d.b}: ${d.diferenca === 0 ? 'deu igual' : `${brl(Math.abs(d.diferenca))} a ${d.diferenca > 0 ? 'mais' : 'menos'}`}`);
       if (d.totalDinheiroA > 0 || d.totalDinheiroB > 0) l.push(`💵 em dinheiro: ${brl(d.totalDinheiroA ?? 0)} × ${brl(d.totalDinheiroB ?? 0)}`);
-      for (const g of d.grupos.slice(0, 5)) l.push(`${g.diferenca > 0 ? '⬆️' : g.diferenca < 0 ? '⬇️' : '➖'} ${g.nome}: ${brl(g.a)} (em ${d.b} foram ${brl(g.b)})`);
+      if (!d.grupo) for (const g of d.grupos.slice(0, 5)) l.push(`${g.diferenca > 0 ? '⬆️' : g.diferenca < 0 ? '⬇️' : '➖'} ${g.nome}: ${brl(g.a)} (em ${d.b} foram ${brl(g.b)})`);
       break;
     case 'faturas': {
       // N4: a última fatura FECHADA de cada cartão (histórico), com situação — não o limite usado
@@ -152,8 +154,8 @@ export function formatar(nome: string, d: any, painel: string): string {
     case 'contas_do_mes':
       l.push(`🧾 Contas de ${d.mesLabel} (casal): falta *${brl(d.totalFalta)}*`);
       for (const c of d.falta) l.push(`🔸 ${c.nome}: ${brl(c.valor)}${c.vence ? `, vence dia ${c.vence}` : ''}`);
-      for (const c of d.aConfirmar) l.push(`❔ ${c.nome}: ${brl(c.valor)} (marcada, banco não confirmou)`);
-      if (d.pagas.length) l.push(`✅ ${d.pagas.length} paga(s)`);
+      for (const c of d.aConfirmar) l.push(`⏳ ${c.nome}: ${brl(c.valor)} (já marcada como paga, falta o banco confirmar)`);
+      if (d.pagas.length) l.push(`✅ ${d.pagas.length} já paga${d.pagas.length === 1 ? '' : 's'}`);
       break;
     case 'trilha':
       l.push(`🧭 Fase ${d.fase} de 4 ${barraTrilha(d.fase)}: ${d.titulo}`);
@@ -163,13 +165,15 @@ export function formatar(nome: string, d: any, painel: string): string {
     case 'simular_compra':
       l.push(`🛒 Compra de ${brl(d.valorTotal)} em ${d.parcelas}x de ${brl(d.parcela)}`);
       // E1-M8: provável e pior caso discordando, os dois aparecem
-      if (d.cabeProvavel === true && !d.cabe) {
+      // 29/12: "cabe" com o mês já no vermelho parecia liberação; a compra só não é a culpada
+      if (d.cabe && d.aprofunda > 0) l.push('⚠️ Já vai faltar dinheiro nos próximos meses, mesmo sem ela');
+      else if (d.cabeProvavel === true && !d.cabe) {
         l.push('✅ Pelo mais provável, cabe');
         l.push(`❌ Se as coisas apertarem, ${d.mesQueFura} vai para o vermelho`);
       } else {
         l.push(d.cabe ? '✅ Cabe: nenhum mês vai para o vermelho por causa dela' : `❌ Não cabe: ${d.mesQueFura} vai para o vermelho`);
       }
-      if (d.aprofunda > 0) l.push(`📉 O mês mais apertado fica ${brl(d.aprofunda)} pior`);
+      if (d.aprofunda > 0) l.push(`📉 No mês mais apertado, ela faz faltar mais ${brl(d.aprofunda)}`);
       break;
     case 'investimentos':
       l.push(`💼 Investimentos: *${brl(d.total)}*`);

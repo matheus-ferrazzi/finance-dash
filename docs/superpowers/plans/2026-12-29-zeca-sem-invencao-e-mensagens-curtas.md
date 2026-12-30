@@ -12,6 +12,8 @@ diário, categorias). Os exemplos usam valores inventados (repo público).
 **O que mudou em relação à proposta**
 - Mensal (dia 1) e mês novo (dia 2) saem às 12h, não às 9h, por causa da decisão 3.
 - Item 5 e item 6 vão no mesmo deploy, sem os três dias em sombra: as mensagens foram simuladas com os dados de produção.
+- A redação dos exemplos abaixo mudou depois, a pedido do Matheus: cada número vai dentro de uma frase simples, sem "teto",
+  "ritmo" nem porcentagem, com as mesmas palavras no painel. As frases valem como estão em `src/lib/emPalavras.ts`.
 - O limite de 24 h da idade do saldo foi medido: em dezembro, às 8h, teria aparecido em 1 de 29 dias.
 
 **Objetivo**

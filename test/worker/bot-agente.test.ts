@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FALHA, responder, SEGURA, SEM_DADO, SEM_FERRAMENTA, textoEspera, textoLimite } from '../../src/worker/bot/agente';
 import { LimiteGroq } from '../../src/worker/bot/groq';
+import { reais } from '../../src/lib/emPalavras';
 import { explicacaoCorrida as corrida } from '../../src/worker/bot/corrido';
 
 const p = { id: 'X', pessoa: 'Ariane', texto: 'quanto gastei com mercado?' };
@@ -71,6 +72,16 @@ describe('agente', () => {
     expect(g.vistos[2].find((m: any) => m.tool_call_id === 'c2').content).toContain('número sem origem: 777.5');
     expect(r.texto).toBe(`🧮 450 ÷ 2 = 225\n\n${MONTADO}`);
   });
+  it('a mesma ferramenta em dois períodos: os dois aparecem (só o último ia na resposta)', async () => {
+    const g = groqRoteiro([
+      { content: null, toolCalls: [{ id: 'c1', nome: 'gasto_periodo', args: '{"periodo":"este_mes"}' }, { id: 'c2', nome: 'gasto_periodo', args: '{"periodo":"mes_passado"}' }], modelo: 'm' },
+      { content: 'ok', toolCalls: [], modelo: 'm' },
+    ]);
+    const r = await responder(p, { ...base, groq: g, painel: async (c: string) => ({ ok: true, dados: { ...gasto, periodo: c.includes('mes_passado') ? 'set/26' : 'out/26' } }) });
+    expect(r.texto).toContain('Gasto em out/26');
+    expect(r.texto).toContain('Gasto em set/26');
+    expect(r.texto.match(/👉/g)).toHaveLength(1);
+  });
   it('sem ferramenta: "ainda não sei"', async () => {
     // 27/10: dois passos — sem ferramenta, o agente refaz uma vez com todas (fase 1)
     const r = await responder(p, { ...base, groq: groqRoteiro([{ content: 'Vai chover amanhã.', toolCalls: [], modelo: 'm' }, { content: 'Vai chover amanhã.', toolCalls: [], modelo: 'm' }]) });
@@ -135,7 +146,7 @@ describe('ajustes do teste em produção (E1)', () => {
       { content: '📺 R$ 300,00 por parcela, cabe ✅', toolCalls: [], modelo: 'm' },
     ]);
     const r = await responder(p, { ...base, groq: g, painel: async () => ({ ok: true, dados: sim }) });
-    expect(r.texto).toContain('O mês mais apertado fica');
+    expect(r.texto).toContain('No mês mais apertado, ela faz faltar mais');
     expect(r.texto.endsWith('👉 https://p/simulador')).toBe(true);
     expect(r.trava).toBe(false);
   });
@@ -266,8 +277,8 @@ describe('mensagem citada com a conta', () => {
   it('diário com a conta guardada: os fatos são a conta daquela hora e as linhas da mensagem', async () => {
     const g = groqRoteiro([{ content: 'Sobrou pouco para o resto do mês. [[f2]] [[f4]]', toolCalls: [], modelo: 'm' }]);
     const r = await responder(pc, { ...base, groq: g, locais: locais({ tipo: 'diario', quando: '27/10 08:00', texto: diario, explicacao }) });
-    expect(r.texto).toBe('Sobrou pouco para o resto do mês. Sobram R$ 137,60 para o dia a dia até o fim do mês. Hoje dá pra gastar R$ 27,52 no débito e PIX.\n\n👉 https://p/');
-    expect(JSON.stringify(g.vistos[0].at(-1))).toContain('f1: Nas contas tem R$ 137,60');
+    expect(r.texto).toBe(`Sobrou pouco para o resto do mês. Sobram ${reais(138)} para o dia a dia até o fim do mês. Hoje dá pra gastar R$ 27,52 no débito e PIX.\n\n👉 https://p/`);
+    expect(JSON.stringify(g.vistos[0].at(-1))).toContain(`f1: Juntando as contas, vocês têm ${reais(138)}`);
   });
   it('diário sem a conta (de antes): a conta de agora, e número da mensagem (outra hora) não passa', async () => {
     const vistos: string[] = [];
@@ -554,7 +565,7 @@ describe('fase 3: o porquê do vermelho vem do código', () => {
     explicacao: ['Origem: nas contas tem R$ 99,90.', 'Ritmo: R$ 123,45 por dia.'] };
   const cons = { regra: 'dia a dia', periodo: 'out/26', pessoa: 'casal', total: 3333.15, totalDinheiro: 0, qtd: 40, cortadas: 10,
     linhas: [{ chave: 'MERCADO A', valor: 900, qtd: 3 }, { chave: 'POSTO B', valor: 400, qtd: 2 }, { chave: 'LOJA C', valor: 300, qtd: 1 }] };
-  const linha = `O que mais pesou no dia a dia até agora: MERCADO A (${brl(900)}), POSTO B (${brl(400)}) e LOJA C (${brl(300)}).`;
+  const linha = `O que mais pesou até agora: MERCADO A (${reais(900)}), POSTO B (${reais(400)}) e LOJA C (${reais(300)}).`;
   const painelR = (vistos: string[]) => async (c: string) => {
     vistos.push(c);
     if (c.startsWith('/api/bot/consulta')) return { ok: true, dados: cons };
@@ -578,7 +589,7 @@ describe('fase 3: o porquê do vermelho vem do código', () => {
     const g = groqRoteiro([{ content: 'O dia a dia está acima do que cabe. [[f2]] O que mais pesou: [[f3]]', toolCalls: [], modelo: 'm' }]);
     const r = await responder({ ...p, texto: 'por que o ritmo tá alto?' }, { ...base, painel: painelR([]), groq: g });
     expect(r.trava).toBe(false);
-    expect(r.texto).toBe(`O dia a dia está acima do que cabe. Ritmo: R$ 123,45 por dia. O que mais pesou: MERCADO A: ${brl(900)}, no dia a dia de out/26.\n\n👉 https://p/`);
+    expect(r.texto).toBe(`O dia a dia está acima do que cabe. Ritmo: ${reais(123)} por dia. O que mais pesou: MERCADO A: ${brl(900)}, no dia a dia de out/26.\n\n👉 https://p/`);
     expect(r.ferramentas).toEqual([{ nome: 'situacao_mes', args: {}, ok: true }]);
   });
   it('citando o diário, sem ferramenta e barrado: a conta da mensagem e o que puxou', async () => {
@@ -614,7 +625,7 @@ it('05/11: explicar o diário vai direto e leva o que puxou o ritmo', async () =
   const r = await responder({ ...p, texto: 'me explica o diário de hoje' }, { ...base, painel: pnl, groq: g,
     locais: { mensagens_do_zeca: async () => ({ ok: true, dados: { mensagens: [{ tipo: 'diario', quando: '28/10 08:00', texto: 'd', explicacao }] } }) } });
   expect(r.texto).toContain('Nas contas tem R$ 137,60.');
-  expect(r.texto).toContain('O que mais pesou no dia a dia até agora: MERCADO A');
+  expect(r.texto).toContain('O que mais pesou até agora: MERCADO A');
   expect(g.vistos.length).toBe(0);
 });
 

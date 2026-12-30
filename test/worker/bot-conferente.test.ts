@@ -71,7 +71,15 @@ describe('prompt do conferente', () => {
     const g = groqQue('{"aprovado": true}');
     await conferir({ ...base, groq: g });
     const sistema = String(g.vistos[0].msgs[0].content);
-    expect(sistema).toContain('Não reprove por falta de detalhe');
-    expect(sistema).toContain('a causa ou a ligação se sustenta nos fatos');
+    expect(sistema).toContain('falta de detalhe nem fato que ficou de fora');
+    expect(sistema).toContain('uma causa ou informação que não dá para concluir dos fatos');
   });
+});
+
+// 29/12: reprovava a própria ligação ("frase que não aparece nos fatos"), que é o papel de quem escreve
+it('o conferente sabe que a ligação é permitida e só reprova o que contradiz ou inventa', async () => {
+  let sistema = '';
+  await conferir({ groq: { chat: async (m: any) => { sistema = m[0].content; return { content: '{"aprovado": true}', toolCalls: [], modelo: 'm', tokens: 1 } as any; } }, modelos: ['m'], pergunta: 'p', fatos: ['f'], resposta: 'r' });
+  expect(sistema).toMatch(/não precisam aparecer nos fatos/);
+  expect(sistema).toMatch(/copie o trecho errado/);
 });

@@ -36,7 +36,11 @@ export function montarGasto(porCat: ReadonlyMap<string, number>, grupo: string |
 }
 
 export function montarComparar(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>,
-  dinA: ReadonlyMap<string, number> = VAZIO, dinB: ReadonlyMap<string, number> = VAZIO) {
+  dinA: ReadonlyMap<string, number> = VAZIO, dinB: ReadonlyMap<string, number> = VAZIO, grupo: string | null = null) {
+  if (grupo) {
+    const so = (m: ReadonlyMap<string, number>) => new Map(Array.from(m).filter(([cat]) => (grupoDaCategoria(cat)?.nome ?? FALTA_CLASSIFICAR.nome) === grupo));
+    [a, b, dinA, dinB] = [so(a), so(b), so(dinA), so(dinB)];
+  }
   const ta = somarMapas(a, dinA), tb = somarMapas(b, dinB);
   const ga = montarGasto(ta, null).itens, gb = montarGasto(tb, null).itens;
   const nomes = Array.from(new Set([...ga.map((g) => g.nome), ...gb.map((g) => g.nome)]));

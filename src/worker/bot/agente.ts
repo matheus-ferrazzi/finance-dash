@@ -15,7 +15,7 @@ export const SEM_FERRAMENTA = '🤷 Ainda não sei responder isso. Anotei a perg
 export const SEM_DADO = '🤷 Não achei esse dado com o que entendi da pergunta. Manda de novo dizendo o período e o que você quer ver.';
 export const SO_TEXTO = '🎧 Por enquanto só leio texto.';
 // 28/10 (fase 3): reprovou duas vezes no conferente — vai o que o código montou, com esta linha antes
-export const SEGURA = 'Não consegui conferir a análise; os números que tenho com certeza são estes:';
+export const SEGURA = 'Não consegui explicar o motivo com certeza. O que dá para afirmar é isto:';
 /** 28/10 (fase 3): perguntas do vermelho e do ritmo (ou sobre o diário) levam o que puxou o ritmo, buscado pelo código */
 const PUXOU = /vermelh|ritmo|negativ|estour|di[áa]rio|combinado|continuar assim|mais do que cabe/i;
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -93,6 +93,7 @@ const ANALISTA = [
   'Você escreve só a ligação entre eles: o que causou o quê e qual pesou mais. NUNCA escreva número, valor, data, porcentagem, quantidade nem nome de mês, nem por extenso: tudo isso só existe dentro dos fatos.',
   'Cada fato é uma frase completa. Escreva a sua frase, termine com ponto ou dois-pontos, e ponha o fato em seguida. Exemplo: "O mês aperta porque o dia a dia está acima do que cabe. [[f4]] O que mais pesou foi isto: [[f7]]"',
   'Use de 2 a 5 fatos, os que respondem à pergunta, sem repetir. Não diga o que os termos significam e não afirme nada que os fatos não mostrem. Se eles não explicam o porquê, diga isso e cite o mais próximo.',
+  'Quem lê tem dificuldade com números: frases curtas e palavras do dia a dia. Diga "faltar dinheiro", não "déficit"; não use média, projeção, saldo, fluxo nem ritmo.',
   'Se a pergunta afirmar algo que os fatos desmentem, comece corrigindo.',
   'Português, tom contido, como gente escreve no WhatsApp: 1 a 3 parágrafos curtos, sem emoji, sem lista, sem links e sem nomes de ferramentas ou de campos.',
 ];
@@ -166,7 +167,9 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
 
   let ultima = null as { nome: string; dados: any } | null;
   // E1-M6: todas as ferramentas que responderam (uma vez cada, a última resposta de cada), com um link só (o da última)
+  // 29/12: a mesma ferramenta em outro período ou grupo é outra resposta ("este mês" sumia quando vinha "mês passado")
   const respondidas = new Map<string, any>();
+  const nomeDe = (chave: string) => chave.split('|')[0];
   const contas: any[] = [];
   const resultados: unknown[] = [];
   // 29/12 (item 5): os fatos do "por quê", numerados na ordem em que chegam
@@ -181,7 +184,10 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
     // 28/10: a calculadora é dado, não a "última" ferramenta
     if (nome === 'calcular') { contas.push(dados); return; }
     ultima = { nome, dados };
-    if (!d.locais?.[nome]) { respondidas.delete(nome); respondidas.set(nome, dados); }
+    if (!d.locais?.[nome]) {
+      const chave = nome === 'gasto_periodo' ? `${nome}|${dados?.periodo}|${dados?.grupo ?? ''}|${dados?.pessoa}` : nome;
+      respondidas.delete(chave); respondidas.set(chave, dados);
+    }
   };
 
   if (analise) {
@@ -204,7 +210,7 @@ async function tentar(p: Pergunta, d: DepsResponder, grupos: ReadonlySet<Grupo>)
     return conta?.quando && !conta.quando.startsWith(hoje) ? `Os números são do diário de ${conta.quando}.\n\n` : '';
   };
   const montadoDeTodas = (): string => {
-    const partes = Array.from(respondidas, ([nome, dados]) => formatar(nome, dados, d.painelUrl));
+    const partes = Array.from(respondidas, ([chave, dados]) => formatar(nomeDe(chave), dados, d.painelUrl));
     if (!partes.length && ultima) partes.push(formatar(ultima.nome, ultima.dados, d.painelUrl));
     // a conta vai antes do texto da última ferramenta, que termina com o link
     partes.splice(Math.max(0, partes.length - 1), 0, ...contas.map((c) => formatar('calcular', c, d.painelUrl)));

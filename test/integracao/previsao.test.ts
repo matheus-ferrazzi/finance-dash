@@ -689,4 +689,38 @@ describe.skipIf(!url)('getProjecaoBase com hoje no passado (integração)', () =
     const base = await queries.getProjecaoBase('casal', '2038-04-15');
     expect(await queries.getTrilhaDados('2038-04-15', base)).toEqual(await queries.getTrilhaDados('2038-04-15'));
   });
+  it('29/12: conta da casa já paga abaixo do cadastro não reserva o resto; telefone são dois pagamentos', async () => {
+    const lanc = (id: string, dia: string, valor: number, cat: string, resp = 'Matheus') => pool.query(
+      `INSERT INTO financas_lancamentos (id_transacao, data_lancamento, valor, descricao, categoria, forma_pagamento, banco, responsavel, classe, tipo_movimento, criado_em)
+       VALUES ($1, $2::date, $3, 'conta', $4, 'Débito', 'X', $5, 'despesa', 'Saída', $2::date)`, [id, dia, valor, cat, resp]);
+    await pool.query(`INSERT INTO financas_compromissos (nome, categoria, valor, responsavel, data_inicio) VALUES
+      ('luz quitada', 'Electricity', 280, 'casal', '2060-01-01'), ('fones quitada', 'Telecommunications', 360, 'casal', '2060-01-01')`);
+    for (const m of ['04', '05', '06']) {
+      await lanc(`cq-luz-${m}`, `2060-${m}-10`, 270, 'Electricity');
+      await lanc(`cq-fone1-${m}`, `2060-${m}-08`, 160, 'Telecommunications');
+      await lanc(`cq-fone2-${m}`, `2060-${m}-12`, 200, 'Telecommunications', 'Ariane');
+    }
+    await lanc('cq-luz-07', '2060-07-10', 230, 'Electricity');
+    await lanc('cq-fone1-07', '2060-07-08', 200, 'Telecommunications');
+    try {
+      const { computeProjecao, avisosDeCadastro } = await import('../../src/lib/previsao');
+      const hoje = '2060-07-15';
+      const falta = async (r: 'casal' | 'Matheus' | 'Ariane') => {
+        const b = await queries.getProjecaoBase(r as any, hoje);
+        const so = { ...b, compromissosManuais: b.compromissosManuais.filter((c: any) => / quitada$/.test(c.nome)) };
+        return Math.round(computeProjecao(so, 1, hoje)[0].despesaManual * 100) / 100;
+      };
+      const b = await queries.getProjecaoBase('casal' as any, hoje);
+      expect(b.mesCorrente.casaPagamentosPorCategoria).toMatchObject({ Electricity: { feitos: 1, usuais: 1 }, Telecommunications: { feitos: 1, usuais: 2 } });
+      expect(await falta('casal')).toBe(160); // a luz fechou em 230; do telefone falta a segunda conta
+      await lanc('cq-fone2-07', '2060-07-12', 110, 'Telecommunications', 'Ariane');
+      expect(await falta('casal')).toBe(0);
+      expect(await falta('Matheus') + await falta('Ariane')).toBe(0);
+      const c = await queries.getProjecaoBase('casal' as any, hoje);
+      expect(avisosDeCadastro(c.compromissosCadastrados, c.mesCorrente.casaNoMesPorCategoria, '2060-07', c.mesCorrente.casaPagamentosPorCategoria)
+        .map((a) => [a.categoria, a.cadastro, a.realizado])).toEqual(expect.arrayContaining([['Electricity', 280, 230], ['Telecommunications', 360, 310]]));
+    } finally {
+      await pool.query(`UPDATE financas_compromissos SET ativo = false WHERE nome LIKE '% quitada'`);
+    }
+  });
 });

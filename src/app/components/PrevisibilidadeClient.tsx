@@ -171,11 +171,13 @@ export function PrevisibilidadeClient({ parcelados, manuais, avisos }: {
             </button>
           </div>
 
-          {/* N13: o cadastro manda na previsão — se saiu bem mais que o cadastrado, avisa */}
+          {/* N13: o cadastro manda na previsão — se saiu bem mais (ou, com a conta já paga, bem menos) que o cadastrado, avisa */}
           {(avisos ?? []).map((a) => (
             <p key={a.categoria} className="mb-2 rounded-lg bg-warn/10 px-2.5 py-2 text-xs text-warn">
               ⚠️ {a.nomes.join(', ')}: este mês saíram <span className="tnum money">{brl(a.realizado)}</span>, o cadastro
-              diz <span className="tnum money">{brl(a.cadastro)}</span>. A previsão usa o cadastro: se o valor mudou, edite.
+              diz <span className="tnum money">{brl(a.cadastro)}</span>. {a.realizado < a.cadastro
+                ? 'O mês já conta só o que saiu, mas os próximos usam o cadastro: se o valor mudou, edite.'
+                : 'A previsão usa o cadastro: se o valor mudou, edite.'}
             </p>
           ))}
           {itens.length === 0 && <p className="text-sm text-muted">Nenhum compromisso ativo — nem parcelamento nem cadastro manual.</p>}

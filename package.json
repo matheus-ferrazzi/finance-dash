@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "build:worker": "esbuild src/worker/index.ts --bundle --platform=node --target=node20 --external:pg-native --external:@resvg/resvg-js --outfile=dist/worker.js && esbuild scripts/equivalencia.ts --bundle --platform=node --target=node20 --external:pg-native --external:@resvg/resvg-js --outfile=dist/equivalencia.js && esbuild scripts/backtest.ts --bundle --platform=node --target=node20 --external:pg-native --external:@resvg/resvg-js --outfile=dist/backtest.js"
+    "build:worker": "esbuild src/worker/index.ts --bundle --platform=node --target=node26 --external:pg-native --external:@resvg/resvg-js --outfile=dist/worker.js && esbuild scripts/equivalencia.ts --bundle --platform=node --target=node26 --external:pg-native --external:@resvg/resvg-js --outfile=dist/equivalencia.js && esbuild scripts/backtest.ts --bundle --platform=node --target=node26 --external:pg-native --external:@resvg/resvg-js --outfile=dist/backtest.js"
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
@@ -22,7 +22,7 @@
     "recharts": "^2.15.4"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.11.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -31,6 +31,6 @@
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.6",
     "typescript": "^5.5.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

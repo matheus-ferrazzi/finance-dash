@@ -3,19 +3,7 @@ import {
   addMonths, aplicarCenario, cenarioMudanca, lerMudanca, resumoMudanca, avisosDeCadastro, computeProjecao, computeRitmo, diasNoMes, explicacaoDaConta, fechaNoRitmo, mediana, mesesBaseReceita, receitaAindaAEntrar, receitaRecorrente,
   type EntradaReceita, type ProjecaoBase,
 } from '../../src/lib/previsao';
-
-export function baseFake(p: Partial<ProjecaoBase> = {}): ProjecaoBase {
-  return {
-    patrimonioAtual: 0, saldoContasAtual: 1000, saldoContas: { total: 1000, contas: [] },
-    fontesReceita: [{ fonte: 'empresa', nome: 'empresa', valor: 5000, diaTipico: 5, responsavel: 'Matheus' }], despesaVariavelMediaMensal: 3000, creditoNovoMedio: 1000,
-    despesaCasaPorCategoria: { Housing: 1500 }, creditoPorVencimento: {}, faturaReal: {}, compromissosManuais: [],
-    mesCorrente: {
-      recebidoPorFonte: {}, receitaAgendada: 0, receitasAReceber: [], variavelJaGasto: 0,
-      agendadoRestante: 0, faturaJaPaga: 0, casaNoMesPorCategoria: {},
-    },
-    ...p,
-  } as ProjecaoBase;
-}
+import { baseFake } from './baseFake';
 
 describe('utilidades', () => {
   it('addMonths, diasNoMes e mediana', () => {
@@ -395,5 +383,49 @@ describe('Z6: ritmo pelos dias já fechados', () => {
   it('dia 1: o que houver; sem o gasto de hoje separado (dado antigo): a conta antiga', () => {
     expect(ritmo(80, 80, '2026-08-01')).toBeCloseTo(80, 2);
     expect(ritmo(1100, undefined, '2026-08-11')).toBeCloseTo(100, 2); // 1100 ÷ 11
+  });
+});
+
+// revisão 29/12 (item 4): conta da casa que veio abaixo do cadastro deixava a diferença reservada até o fim do mês, como
+// se ainda fosse sair, e o "dá pra gastar" ficava menor que o real
+describe('conta da casa já paga abaixo do cadastro', () => {
+  const c = (nome: string, categoria: string, valor: number) =>
+    ({ id: 1, nome, categoria, valor, responsavel: 'casal', dataInicio: '2026-01-01', mesesTotais: null, observacao: null, dataFim: null });
+  const falta = (compromissos: any[], pago: Record<string, number>, pagamentos?: Record<string, { feitos: number; usuais: number }>) =>
+    computeProjecao(baseFake({
+      despesaCasaPorCategoria: {}, compromissosManuais: compromissos, fontesReceita: [], despesaVariavelMediaMensal: 0,
+      mesCorrente: { recebidoPorFonte: {}, receitaAgendada: 0, receitasAReceber: [], variavelJaGasto: 0, agendadoRestante: 0, faturaJaPaga: 0,
+        casaNoMesPorCategoria: pago, casaPagamentosPorCategoria: pagamentos } as any,
+    }), 0, '2026-08-20')[0].despesaManual;
+  const luz = c('Luz', 'Electricity', 280), fone = c('Telefone', 'Telecommunications', 360), aluguel = c('Aluguel', 'Housing', 2400);
+
+  it('pagou o número de contas de costume: não falta nada, mesmo abaixo do cadastro', () => {
+    expect(falta([luz], { Electricity: 230 }, { Electricity: { feitos: 1, usuais: 1 } })).toBe(0);
+    expect(falta([fone], { Telecommunications: 310 }, { Telecommunications: { feitos: 2, usuais: 2 } })).toBe(0);
+  });
+  it('categoria de duas contas com só uma paga: a outra continua reservada', () => {
+    expect(falta([fone], { Telecommunications: 160 }, { Telecommunications: { feitos: 1, usuais: 2 } })).toBe(200);
+    // mesmo a primeira sendo mais da metade do cadastro
+    expect(falta([fone], { Telecommunications: 210 }, { Telecommunications: { feitos: 1, usuais: 2 } })).toBe(150);
+  });
+  it('compra pequena na categoria não quita a conta grande', () => {
+    expect(falta([aluguel], { Housing: 65 }, { Housing: { feitos: 1, usuais: 1 } })).toBe(2335);
+  });
+  it('dois cadastros na mesma categoria: compara com a soma deles', () => {
+    const dois = [c('Aluguel', 'Housing', 1000), c('Condomínio', 'Housing', 1000)];
+    expect(falta(dois, { Housing: 1000 }, { Housing: { feitos: 1, usuais: 2 } })).toBe(1000);
+    expect(falta(dois, { Housing: 1900 }, { Housing: { feitos: 2, usuais: 2 } })).toBe(0);
+    // o costume medido ainda é de um pagamento (condomínio recém-cadastrado): com um só pago, o outro continua reservado
+    expect(falta(dois, { Housing: 1200 }, { Housing: { feitos: 1, usuais: 1 } })).toBe(800);
+  });
+  it('sem a contagem de pagamentos, vale a regra antiga', () => {
+    expect(falta([luz], { Electricity: 230 })).toBe(50);
+  });
+  it('avisa cadastro alto demais só depois de a conta do mês sair', () => {
+    const real = { Electricity: 230, Telecommunications: 160 };
+    const pg = { Electricity: { feitos: 1, usuais: 1 }, Telecommunications: { feitos: 1, usuais: 2 } };
+    expect(avisosDeCadastro([luz, fone], real, '2026-08', pg)).toEqual([{ categoria: 'Electricity', nomes: ['Luz'], cadastro: 280, realizado: 230 }]);
+    expect(avisosDeCadastro([luz, fone], real, '2026-08')).toEqual([]);
+    expect(avisosDeCadastro([c('Luz', 'Electricity', 240)], real, '2026-08', pg)).toEqual([]); // dentro de 10%
   });
 });

@@ -41,7 +41,9 @@ const SQL_SAUDE = `SELECT json_build_object(
                           AND NOT EXISTS (SELECT 1 FROM pluggy_execucoes y WHERE y.tarefa = x.tarefa AND y.modo = 'real' AND y.ok AND y.inicio > x.inicio)),
   -- 22/10: qual tarefa falhou, quando (SP) e o erro, para o aviso dizer o que foi ([] = nenhuma pendente)
   'falhas', (SELECT COALESCE(json_agg(json_build_object('tarefa', x.tarefa,
-                 'quando', to_char(x.inicio AT TIME ZONE 'America/Sao_Paulo', 'DD/MM "às" HH24"h"MI'), 'erro', left(x.erro, 80)) ORDER BY x.inicio), '[]'::json)
+                 'quando', to_char(x.inicio AT TIME ZONE 'America/Sao_Paulo', 'DD/MM "às" HH24"h"MI'), -- 29/12: falha de um banco só fica em contagens.falhas, com erro nulo: o aviso dizia "falhou" sem o motivo
+                 'erro', left(COALESCE(x.erro, (SELECT string_agg(DISTINCT f, '; ') FROM jsonb_array_elements_text(
+                   CASE WHEN jsonb_typeof(x.contagens->'falhas') = 'array' THEN x.contagens->'falhas' ELSE '[]'::jsonb END) f)), 160)) ORDER BY x.inicio), '[]'::json)
              FROM pluggy_execucoes x WHERE x.modo='real' AND NOT x.ok AND x.inicio > NOW() - INTERVAL '24 hours'
                AND NOT EXISTS (SELECT 1 FROM pluggy_execucoes y WHERE y.tarefa = x.tarefa AND y.modo = 'real' AND y.ok AND y.inicio > x.inicio)),
   'ultimo_lancamento', (SELECT TO_CHAR(MAX(data_lancamento),'DD/MM/YYYY') FROM financas_lancamentos WHERE status_pluggy='POSTED'),
@@ -66,6 +68,18 @@ const SQL_BACKUP = `SELECT json_build_object(
   'restore_ok',      (SELECT restore_ok FROM financas_backup WHERE restore_em IS NOT NULL ORDER BY restore_em DESC LIMIT 1),
   'h_desde_restore', (SELECT ROUND(EXTRACT(EPOCH FROM (NOW()-MAX(restore_em)))/3600,1) FROM financas_backup)
 ) AS st`;
+
+// Revisão 29/12: atualizações da VPS, medidas uma vez por dia por /root/checar_atualizacoes.sh. A atualização automática
+// ficou meses desligada com o serviço aparecendo ativo: aqui vale o que foi medido, e a falta da medição também é aviso
+export const SQL_ATUALIZACOES = `SELECT json_build_object(
+  'h_verificado', ROUND(EXTRACT(EPOCH FROM (now() - verificado_em))/3600, 1),
+  'h_listas', ROUND(EXTRACT(EPOCH FROM (now() - listas_em))/3600, 1),
+  'seguranca', seguranca,
+  'dias_seguranca', FLOOR(EXTRACT(EPOCH FROM (now() - seguranca_desde))/86400),
+  'dias_reinicio', FLOOR(EXTRACT(EPOCH FROM (now() - reinicio_desde))/86400),
+  'imagens', imagens,
+  'dia', EXTRACT(day FROM now() AT TIME ZONE 'America/Sao_Paulo')::int) AS a
+FROM financas_servidor WHERE id = 1`;
 
 // 29/12: investimento que sumiu sem prova de resgate (o worker manteve o último valor)
 export const SQL_PARADOS = `SELECT banco, responsavel, string_agg(nome, ' e ' ORDER BY valor_atual DESC) AS nomes, SUM(valor_atual)::float8 AS valor,
@@ -131,6 +145,7 @@ export function criarFontes(
       // checar o bot nunca derruba o aviso técnico
       bot: bot ? await bot().catch(() => ({ falhas24h: 0, modelosSumidos: [] })) : undefined,
       servidor: await saldoServidor(),
+      atualizacoes: await um(SQL_ATUALIZACOES, 'a').then((a) => a ?? null, () => null),
     }),
     fatura: () => um(SQL_FATURA, 'faturas'),
     gasto: () => um(SQL_GASTO, 'txs'),

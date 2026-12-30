@@ -32,6 +32,10 @@ export interface PluggyApi {
 
 type Pagina<T> = { results: T[]; totalPages?: number };
 const TENTATIVAS = 3;
+/** 29/12: sem isto, uma chamada pendurada segurava a rodada inteira */
+const LIMITE_CHAMADA_MS = 60_000;
+/** passageiro (vale tentar de novo): excesso de chamadas ou erro do lado da Pluggy */
+const passageiro = (status: number) => status === 429 || status >= 500;
 /** 500 por página: 200 páginas = 100 mil lançamentos numa conta, muito além do real; acima disso é laço */
 const LIMITE_PAGINAS = 200;
 
@@ -50,6 +54,7 @@ export class PluggyClient implements PluggyApi {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(this.creds),
+      signal: AbortSignal.timeout(LIMITE_CHAMADA_MS),
     });
     if (!r.ok) throw new PluggyErro(r.status, '/auth');
     const j = (await r.json()) as { apiKey: string };
@@ -61,16 +66,18 @@ export class PluggyClient implements PluggyApi {
     const semQuery = caminho.split('?')[0];
     let reautenticou = false;
     for (let tentativa = 1; ; tentativa++) {
-      const chave = this.apiKey ?? (await this.autenticar());
       let r: Response;
       try {
+        // 29/12: o login entra na nova tentativa (em 28 e 29/11 o /auth respondeu 502/504 e a conta da vez falhava na hora)
+        const chave = this.apiKey ?? (await this.autenticar());
         r = await this.fetchFn(`${this.base}${caminho}`, {
           method,
           headers: { 'X-API-KEY': chave, 'Content-Type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(LIMITE_CHAMADA_MS),
         });
       } catch (e) {
-        if (tentativa >= TENTATIVAS) throw e;
+        if (tentativa >= TENTATIVAS || (e instanceof PluggyErro && !passageiro(e.status))) throw e;
         await this.esperar(1000 * 2 ** (tentativa - 1));
         continue;
       }
@@ -82,7 +89,7 @@ export class PluggyClient implements PluggyApi {
         tentativa--;
         continue;
       }
-      if (!(r.status === 429 || r.status >= 500) || tentativa >= TENTATIVAS) throw new PluggyErro(r.status, semQuery, await motivoDoErro(r));
+      if (!passageiro(r.status) || tentativa >= TENTATIVAS) throw new PluggyErro(r.status, semQuery, await motivoDoErro(r));
       await this.esperar(1000 * 2 ** (tentativa - 1));
     }
   }
